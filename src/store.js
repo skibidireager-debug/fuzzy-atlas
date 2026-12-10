@@ -1,0 +1,137 @@
+// Simple JSON storage in the app's user data folder.
+// API keys are encrypted with the operating system's keychain (safeStorage) when available.
+const { app, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const file = (name) => path.join(app.getPath('userData'), name);
+
+function readJson(name, fallback) {
+  try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return fallback; }
+}
+function writeJson(name, data) {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(file(name), JSON.stringify(data, null, 2));
+}
+
+const DEFAULT_SETTINGS = {
+  provider: 'gemini',              // 'gemini' (free), 'ollama' (free, offline), 'openai' (ChatGPT), 'anthropic' (Claude)
+  geminiModel: 'gemini-3.5-flash-lite', // free tier, about 500 requests a day
+  ollamaModel: 'llama3.2',
+  ollamaUrl: 'http://localhost:11434',
+  openaiModel: 'gpt-5',            // GUESS: change in Settings or press "Load models"
+  anthropicModel: 'claude-sonnet-5-5',
+  // Look and feel
+  theme: 'system',                 // 'system' | 'light' | 'dark'
+  accent: '#3b82f6',
+  sidebarSide: 'right',            // 'right' | 'left'
+  sidebarWidth: 400,
+  fontSize: 14,
+  compactTabs: false,
+  fontFamily: 'caveat',            // 'caveat' | 'nunito' | 'system' | 'serif' | 'mono'
+  toolbarStyle: 'tint',            // 'plain' | 'tint' | 'gradient' | 'glass'
+  radius: 14,
+  tabStyle: 'soft',                // 'soft' | 'pill' | 'underline'
+  animations: true,
+  showClock: true,
+  bgAnimated: true,
+  showLogo: true,
+  greeting: 'What can I help with?',
+  background: 'aurora',            // 'none' | preset name | image URL
+  quickLinks: [
+    { title: 'YouTube', url: 'https://www.youtube.com' },
+    { title: 'Wikipedia', url: 'https://www.wikipedia.org' },
+    { title: 'Gmail', url: 'https://mail.google.com' },
+    { title: 'News', url: 'https://news.google.com' },
+  ],
+  showRecent: true,
+  customInstructions: '',          // extra instructions for the AI (tone, language, etc.)
+  searchEngine: 'https://www.google.com/search?q=%s',
+  homePage: 'atlas://newtab',
+  memoriesEnabled: false,          // opt-in, like Atlas
+  agentMaxSteps: 25,
+};
+
+function encrypt(text) {
+  if (!text) return '';
+  if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(text).toString('base64');
+  return 'raw:' + text;
+}
+function decrypt(stored) {
+  if (!stored) return '';
+  if (stored.startsWith('enc:')) {
+    try { return safeStorage.decryptString(Buffer.from(stored.slice(4), 'base64')); } catch { return ''; }
+  }
+  return stored.startsWith('raw:') ? stored.slice(4) : stored;
+}
+
+const settings = {
+  get() {
+    const s = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
+    return s;
+  },
+  // Public version for the UI: never sends the keys themselves, only whether they are set.
+  getPublic() {
+    const s = this.get();
+    const out = { ...s, hasOpenaiKey: !!s.openaiKey, hasAnthropicKey: !!s.anthropicKey, hasGeminiKey: !!s.geminiKey };
+    delete out.openaiKey; delete out.anthropicKey; delete out.geminiKey;
+    return out;
+  },
+  update(patch) {
+    const s = this.get();
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === 'openaiKey' || k === 'anthropicKey' || k === 'geminiKey') {
+        if (v === null) s[k] = '';
+        else if (typeof v === 'string' && v.trim()) s[k] = encrypt(v.trim());
+      } else s[k] = v;
+    }
+    writeJson('settings.json', s);
+    return this.getPublic();
+  },
+  key(provider) {
+    const s = this.get();
+    return decrypt(s[provider + 'Key'] || '');
+  },
+};
+
+const memories = {
+  list() { return readJson('memories.json', []); },
+  add(entry) {
+    const list = this.list().filter((m) => m.url !== entry.url);
+    list.unshift({ ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), time: Date.now() });
+    writeJson('memories.json', list.slice(0, 500));
+  },
+  remove(id) { writeJson('memories.json', this.list().filter((m) => m.id !== id)); },
+  clear() { writeJson('memories.json', []); },
+  // Very simple keyword match to find pages related to a question.
+  relevant(query, n = 5) {
+    const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
+    if (!words.length) return [];
+    return this.list()
+      .map((m) => {
+        const hay = (m.title + ' ' + m.snippet + ' ' + m.url).toLowerCase();
+        return { m, score: words.reduce((a, w) => a + (hay.includes(w) ? 1 : 0), 0) };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, n)
+      .map((x) => x.m);
+  },
+};
+
+const history = {
+  list() { return readJson('history.json', []); },
+  add(url, title) {
+    if (!/^https?:/.test(url)) return;
+    const list = this.list().filter((h) => h.url !== url);
+    list.unshift({ url, title, time: Date.now() });
+    writeJson('history.json', list.slice(0, 2000));
+  },
+  search(q, n = 6) {
+    q = q.toLowerCase();
+    return this.list().filter((h) => h.url.toLowerCase().includes(q) || (h.title || '').toLowerCase().includes(q)).slice(0, n);
+  },
+  clear() { writeJson('history.json', []); },
+};
+
+module.exports = { settings, memories, history };

@@ -1,0 +1,61 @@
+{
+  "name": "fuzzy-atlas",
+  "productName": "Fuzzy Atlas",
+  "version": "0.3.0",
+  "description": "An AI web browser with a built-in chat sidebar (ChatGPT or Claude).",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.fuzzyatlas.browser",
+    "productName": "Fuzzy Atlas",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Fuzzy-Atlas-Setup-${version}.exe"
+    },
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "dmg": {
+      "artifactName": "Fuzzy-Atlas-${version}.dmg"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "updateRepo": "skibidireager-debug/fuzzy-atlas"
+}
