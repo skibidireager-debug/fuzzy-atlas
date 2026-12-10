@@ -1,0 +1,62 @@
+# Builds Fuzzy Atlas for Mac and Windows and publishes a GitHub Release
+# whenever a version tag (like v0.3.0) is pushed. The app's Update button reads these releases.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            label: Mac-AppleChip-M1-M4
+          - arch: x64
+            label: Mac-Intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: npx electron-builder --mac dir --${{ matrix.arch }} --publish never -c.mac.identity=null
+      - name: Sign (ad-hoc) and zip
+        run: |
+          APP=$(ls -d dist/mac*/"Fuzzy Atlas.app")
+          codesign --force --deep --sign - "$APP"
+          VERSION=$(node -p "require('./package.json').version")
+          ditto -c -k --keepParent "$APP" "dist/Fuzzy-Atlas-$VERSION-${{ matrix.label }}.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-${{ matrix.arch }}, path: 'dist/*.zip' }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx electron-builder --win portable --x64 --publish never "-c.portable.artifactName=Fuzzy-Atlas-${version}-Windows.exe"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'dist/*.exe' }
+
+  release:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la files
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --title "Fuzzy Atlas ${TAG#v}" --notes "Fuzzy Atlas ${TAG#v}. Use the Update button in the app, or download the file for your computer below."
