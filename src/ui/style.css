@@ -338,3 +338,32 @@ body.has-avatar .msg.assistant::before { content: var(--avatar); display: block;
 /* sparkles */
 .spark { position: fixed; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--brand1); pointer-events: none; z-index: 9999; animation: spark .6s ease-out forwards; box-shadow: 0 0 6px var(--brand1); }
 @keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+
+/* profile button */
+.profile-btn { -webkit-app-region: no-drag; position: relative; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); font-size: 17px; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.profile-btn:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand1) 25%, transparent); }
+.gdot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); border: 2px solid var(--bg); }
+/* first-start welcome */
+#onboard { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: radial-gradient(900px 600px at 20% 10%, color-mix(in srgb, var(--brand1) 35%, transparent), transparent 60%), radial-gradient(900px 600px at 80% 90%, rgba(236,72,153,.25), transparent 60%), var(--bg); }
+.ob-card { width: 520px; max-width: 92vw; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(20px); border-radius: calc(var(--radius) + 10px); padding: 36px 40px 24px; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.18), 0 0 0 1px var(--border); animation: pop .3s ease both; }
+.ob-card h1 { margin: 14px 0 6px; font-size: 2rem; }
+.ob-sub { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+.ob-sub a { color: var(--brand1); }
+.ob-field { display: block; text-align: left; margin: 14px 0; font-weight: 600; }
+.ob-field input { display: block; width: 100%; margin-top: 6px; height: 42px; border-radius: calc(var(--radius) * .8); border: 1px solid var(--border); padding: 0 14px; font: inherit; font-size: 1.1rem; background: var(--bg); color: var(--text); }
+.ob-field input:focus { outline: none; border-color: var(--brand1); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand1) 18%, transparent); }
+.ob-emojis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px; }
+.ob-emoji { font-size: 24px; height: 46px; border-radius: calc(var(--radius) * .8); border: 1px solid var(--border); background: var(--bg); }
+.ob-emoji.on { border-color: var(--brand1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand1) 30%, transparent); transform: scale(1.06); }
+.ob-next { width: 100%; height: 44px; margin-top: 10px; font-size: 1.1rem; }
+.ob-skip { margin-top: 12px; border: 0 !important; background: none !important; color: var(--muted); }
+.ob-dots { display: flex; gap: 6px; justify-content: center; margin-top: 20px; }
+.ob-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); transition: background .2s, width .2s; }
+.ob-dots i.on { background: var(--brand1); width: 20px; border-radius: 4px; }
+.g-logo { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 34px/1 Arial, sans-serif; color: #fff; background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); }
+.g-btn { width: 100%; height: 46px; border-radius: 999px; border: 1px solid var(--border); background: #fff; color: #1f1f1f; font: 600 15px/1 Arial, sans-serif !important; display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.g-btn:hover { box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+.g-mini { width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 13px/22px Arial, sans-serif; background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); }
+.preset.on { border-color: var(--brand1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand1) 25%, transparent); }
+.shake { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

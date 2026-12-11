@@ -27,6 +27,8 @@
       <button id="ask-btn" class="pill-btn" title="Open the AI sidebar (Ctrl/Cmd+E)">
         <span class="logo-dot"></span> Ask
       </button>
+      <button id="ob-return" class="pill-btn update hidden">↩ Back to setup</button>
+      <button id="profile-btn" class="profile-btn" title="Your profile"><span id="profile-emoji">🦊</span><i id="profile-google" class="gdot hidden" title="Google connected"></i></button>
       <button id="settings-btn" class="icon-btn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
@@ -93,6 +95,7 @@
     <div class="modal-card">
       <div class="modal-head"><h2>Settings</h2><button id="modal-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
       <nav class="modal-tabs">
+        <button class="mtab" data-sec="sec-profile">Profile</button>
         <button class="mtab on" data-sec="sec-ai">AI</button>
         <button class="mtab" data-sec="sec-look">Look</button>
         <button class="mtab" data-sec="sec-wall">Wallpaper</button>
@@ -101,6 +104,13 @@
         <button class="mtab" data-sec="sec-extras">Extras</button>
       </nav>
       <div class="modal-body">
+        <section id="sec-profile" class="sec hidden">
+          <label class="row">Your name <input id="s-pname" /></label>
+          <label class="row">Your emoji <input id="s-pemoji" maxlength="4" style="max-width:80px" /></label>
+          <h3>Google account</h3>
+          <p class="hint" id="g-status">Checking…</p>
+          <div class="row"><button class="small" id="g-connect">Continue with Google</button><button class="small danger hidden" id="g-disconnect">Sign out of Google</button></div>
+        </section>
         <section id="sec-ai" class="sec">
           <label class="row">Use this AI
             <select id="s-provider">
@@ -286,6 +296,40 @@
         </section>
       </div>
       <div class="modal-foot"><button id="s-cancel" class="small">Cancel</button><button id="s-save" class="primary">Save</button></div>
+    </div>
+  </div>
+
+  <div id="onboard" class="hidden">
+    <div class="ob-card">
+      <div class="ob-step" data-step="1">
+        <span class="logo-big"></span>
+        <h1>Welcome to Fuzzy Atlas</h1>
+        <p class="ob-sub">Let's set up your browser. It takes a minute.</p>
+        <label class="ob-field">What should we call you?<input id="ob-name" placeholder="Your name" /></label>
+        <div class="ob-field">Pick your emoji<div id="ob-emojis" class="ob-emojis"></div></div>
+        <button class="primary ob-next" id="ob-1">Create my profile</button>
+      </div>
+      <div class="ob-step hidden" data-step="2">
+        <div class="g-logo">G</div>
+        <h1>Connect your Google account</h1>
+        <p class="ob-sub">Sign in once and you'll stay signed in to Gmail, YouTube, Drive and everything Google in Fuzzy Atlas.</p>
+        <button class="g-btn" id="ob-google"><span class="g-mini">G</span> Continue with Google</button>
+        <p class="ob-sub" id="ob-gstatus"></p>
+        <button class="small ob-skip" id="ob-2">Skip for now</button>
+      </div>
+      <div class="ob-step hidden" data-step="3">
+        <h1>Pick your look</h1>
+        <div id="ob-presets" class="presets"></div>
+        <button class="primary ob-next" id="ob-3">Next</button>
+      </div>
+      <div class="ob-step hidden" data-step="4">
+        <h1>Turn on the AI</h1>
+        <p class="ob-sub">Get a free key: go to <a href="#" data-ext="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, click <b>Create API key</b>, copy it and paste it here.</p>
+        <label class="ob-field">Gemini API key<input id="ob-key" type="password" placeholder="AIza..." /></label>
+        <button class="primary ob-next" id="ob-4">Finish</button>
+        <button class="small ob-skip" id="ob-4skip">I'll do this later</button>
+      </div>
+      <div class="ob-dots"><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
 

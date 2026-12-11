@@ -58,7 +58,11 @@ const DEFAULT_SETTINGS = {
   chatStyle: 'bubbles',            // 'bubbles' | 'minimal' | 'cards'
   aiAvatar: '🌐',
   sparkles: false,
-  addressDomainOnly: false,     // videos always fill the screen; this is for the window itself
+  addressDomainOnly: false,
+  // profile
+  onboarded: false,
+  profileName: '',
+  profileEmoji: '🦊',     // videos always fill the screen; this is for the window itself
   greeting: 'What can I help with?',
   background: 'aurora',            // 'none' | preset name | image URL
   quickLinks: [

@@ -626,6 +626,79 @@ $('make-default').onclick = async () => {
   setTimeout(refreshDefaultStatus, 4000);
 };
 
+// ---------- profile + Google ----------
+async function refreshProfile() {
+  $('profile-emoji').textContent = settings.profileEmoji || '🦊';
+  $('profile-btn').title = settings.profileName ? `${settings.profileName}'s profile` : 'Your profile';
+  const g = await M.googleStatus();
+  $('profile-google').classList.toggle('hidden', !g.signedIn);
+  $('g-status').textContent = g.signedIn ? '✓ Connected. You are signed in to Google in Fuzzy Atlas.' : 'Not connected.';
+  $('g-connect').classList.toggle('hidden', g.signedIn);
+  $('g-disconnect').classList.toggle('hidden', !g.signedIn);
+  return g;
+}
+$('profile-btn').onclick = async () => { await openSettings(); document.querySelector('[data-sec=sec-profile]').click(); };
+$('g-connect').onclick = async (e) => { e.preventDefault(); closeSettings(); await M.googleConnect(); };
+$('g-disconnect').onclick = async (e) => { e.preventDefault(); await M.googleDisconnect(); refreshProfile(); };
+M.onEvent('google-status', async (st) => {
+  await refreshProfile();
+  if (onboarding.active && st.signedIn) {
+    $('ob-gstatus').textContent = '✓ Connected to Google!';
+    showOnboard(true); obStep(2);
+    setTimeout(() => obStep(3), 1200);
+  }
+});
+
+// ---------- first-start welcome / sign up ----------
+const onboarding = { active: false, step: 1, emoji: '🦊' };
+const OB_EMOJIS = ['🦊', '🐼', '🐸', '🦄', '🐙', '🐯', '🐧', '🌸', '⚡', '🔥', '🎮', '🚀'];
+function showOnboard(on) { $('onboard').classList.toggle('hidden', !on); $('ob-return').classList.toggle('hidden', on || !onboarding.active); M.overlay(on); }
+function obStep(n) {
+  onboarding.step = n;
+  document.querySelectorAll('.ob-step').forEach((el) => el.classList.toggle('hidden', Number(el.dataset.step) !== n));
+  document.querySelectorAll('.ob-dots i').forEach((d, i) => d.classList.toggle('on', i < n));
+}
+function startOnboarding() {
+  onboarding.active = true;
+  $('ob-name').value = settings.profileName || '';
+  onboarding.emoji = settings.profileEmoji || '🦊';
+  $('ob-emojis').innerHTML = OB_EMOJIS.map((e) => `<button class="ob-emoji${e === onboarding.emoji ? ' on' : ''}" data-e="${e}">${e}</button>`).join('');
+  $('ob-emojis').querySelectorAll('.ob-emoji').forEach((b) => (b.onclick = () => { onboarding.emoji = b.dataset.e; $('ob-emojis').querySelectorAll('.ob-emoji').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('ob-presets').innerHTML = $('presets').innerHTML;
+  $('ob-presets').querySelectorAll('.preset').forEach((b) => (b.onclick = async () => {
+    $('ob-presets').querySelectorAll('.preset').forEach((x) => x.classList.toggle('on', x === b));
+    settings = await M.setSettings(PRESETS[b.dataset.p]); applyLook(settings);
+  }));
+  obStep(1); showOnboard(true);
+  setTimeout(() => $('ob-name').focus(), 100);
+}
+$('ob-1').onclick = async () => {
+  const name = $('ob-name').value.trim();
+  if (!name) { $('ob-name').classList.add('shake'); setTimeout(() => $('ob-name').classList.remove('shake'), 400); $('ob-name').focus(); return; }
+  settings = await M.setSettings({ profileName: name, profileEmoji: onboarding.emoji, greeting: `Hey ${name}, what can I help with?` });
+  applyLook(settings); refreshProfile();
+  const g = await M.googleStatus();
+  $('ob-gstatus').textContent = g.signedIn ? '✓ Already connected to Google.' : '';
+  obStep(2);
+};
+$('ob-google').onclick = async () => { showOnboard(false); await M.googleConnect(); };
+$('ob-return').onclick = () => { showOnboard(true); obStep(onboarding.step); };
+$('ob-2').onclick = () => obStep(3);
+$('ob-3').onclick = () => obStep(4);
+async function finishOnboarding() {
+  settings = await M.setSettings({ onboarded: true });
+  onboarding.active = false;
+  showOnboard(false); $('ob-return').classList.add('hidden');
+  refreshNewTab();
+}
+$('ob-4').onclick = async () => {
+  const key = $('ob-key').value.trim();
+  if (key) settings = await M.setSettings({ geminiKey: key, provider: 'gemini' });
+  updateBadge();
+  finishOnboarding();
+};
+$('ob-4skip').onclick = finishOnboarding;
+
 // ---------- settings ----------
 function updateBadge() {
   const names = { gemini: 'Gemini', ollama: 'Ollama', openai: 'ChatGPT', anthropic: 'Claude' };
@@ -703,6 +776,8 @@ function lookFromForm() {
     showHomeButton: $('s-home').checked,
     startup: $('s-startup').value,
     customCss: $('s-css').value,
+    profileName: $('s-pname').value.trim(),
+    profileEmoji: $('s-pemoji').value.trim() || '🦊',
     wallRotate: $('s-wallrotate').value,
     wallBlur: Number($('s-wallblur').value),
     wallDim: Number($('s-walldim').value),
@@ -773,6 +848,9 @@ async function openSettings() {
   $('s-home').checked = settings.showHomeButton !== false;
   $('s-startup').value = settings.startup || 'newtab';
   $('s-css').value = settings.customCss || '';
+  $('s-pname').value = settings.profileName || '';
+  $('s-pemoji').value = settings.profileEmoji || '🦊';
+  refreshProfile();
   draftWalls = [...(settings.wallpapers || [])];
   draftToolbarColor = settings.toolbarColor || '';
   $('s-toolbarcolor').value = settings.toolbarColor || '#e9e4f5';
@@ -873,7 +951,7 @@ async function saveSettings() {
   settings = await M.setSettings(patch);
   updateBadge();
 }
-$('s-save').onclick = async () => { await saveSettings(); closeSettings(); };
+$('s-save').onclick = async () => { await saveSettings(); closeSettings(); refreshProfile(); };
 
 document.querySelectorAll('[data-load]').forEach((b) => (b.onclick = async (e) => {
   e.preventDefault();
@@ -896,6 +974,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moda
   applyLook(settings);
   updateBadge();
   sendLayout();
-  const ready = settings.provider === 'ollama' || settings['has' + settings.provider[0].toUpperCase() + settings.provider.slice(1) + 'Key'];
-  if (!ready) setTimeout(openSettings, 600);
+  refreshProfile();
+  if (!settings.onboarded) setTimeout(startOnboarding, 300);
 })();

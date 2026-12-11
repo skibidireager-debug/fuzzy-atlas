@@ -1,5 +1,5 @@
 // Fuzzy Atlas: main process. Owns the window, the tabs (web pages) and the AI calls.
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, dialog, session: electronSession } = require('electron');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -266,6 +266,37 @@ async function handleAgent({ reqId, task }) {
   finally { running.delete(reqId); }
 }
 
+// ---------- Google account (signs in inside the browser, so Gmail, YouTube etc. stay signed in) ----------
+async function googleStatus() {
+  const cookies = await electronSession.defaultSession.cookies.get({ domain: '.google.com' });
+  const signedIn = cookies.some((c) => ['SID', '__Secure-1PSID', '__Secure-3PSID'].includes(c.name));
+  return { signedIn };
+}
+let googleWatch = null;
+function connectGoogle() {
+  const t = createTab('https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F');
+  clearInterval(googleWatch);
+  const started = Date.now();
+  googleWatch = setInterval(async () => {
+    const st = await googleStatus();
+    if (st.signedIn) {
+      clearInterval(googleWatch);
+      send('google-status', st);
+    } else if (Date.now() - started > 15 * 60 * 1000) clearInterval(googleWatch);
+  }, 1500);
+  return t.id;
+}
+async function disconnectGoogle() {
+  const ses = electronSession.defaultSession;
+  for (const domain of ['.google.com', 'google.com', '.youtube.com', 'accounts.google.com', 'mail.google.com']) {
+    for (const c of await ses.cookies.get({ domain })) {
+      const url = `http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path}`;
+      await ses.cookies.remove(url, c.name).catch(() => {});
+    }
+  }
+  return googleStatus();
+}
+
 // ---------- search suggestions for the address bar ----------
 async function searchSuggestions(q) {
   q = q.trim();
@@ -345,6 +376,9 @@ function registerIpc() {
     applyTheme();
     return settings.getPublic();
   });
+  ipcMain.handle('google:status', () => googleStatus());
+  ipcMain.handle('google:connect', () => connectGoogle());
+  ipcMain.handle('google:disconnect', () => disconnectGoogle());
   ipcMain.handle('browser:isDefault', () => isDefaultBrowser());
   ipcMain.handle('browser:makeDefault', () => makeDefaultBrowser());
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
