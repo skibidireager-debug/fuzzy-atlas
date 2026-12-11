@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('fuzzy', {
     clear: () => ipcRenderer.invoke('memories:clear'),
   },
   historySearch: (q) => ipcRenderer.invoke('history:search', q),
+  suggest: (q) => ipcRenderer.invoke('omnibox:suggest', q),
+  pageSnapshot: () => ipcRenderer.invoke('omnibox:snapshot'),
   historyClear: () => ipcRenderer.invoke('history:clear'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),

@@ -258,6 +258,24 @@ async function handleAgent({ reqId, task }) {
   finally { running.delete(reqId); }
 }
 
+// ---------- search suggestions for the address bar ----------
+async function searchSuggestions(q) {
+  q = q.trim();
+  if (!q || /^[a-z]+:\/\//i.test(q)) return [];
+  const engine = settings.get().searchEngine;
+  try {
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 1500);
+    let url;
+    if (engine.includes('duckduckgo')) url = `https://duckduckgo.com/ac/?q=${encodeURIComponent(q)}&type=list`;
+    else if (engine.includes('bing')) url = `https://api.bing.com/osjson.aspx?query=${encodeURIComponent(q)}`;
+    else url = `https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { signal: ctrl.signal });
+    const j = await res.json();
+    return (Array.isArray(j) ? j[1] : []).slice(0, 5);
+  } catch { return []; }
+}
+
 // ---------- IPC from the browser chrome ----------
 function registerIpc() {
   ipcMain.on('layout', (_e, b) => { contentBounds = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) }; layout(); });
@@ -277,6 +295,13 @@ function registerIpc() {
   ipcMain.handle('memories:remove', (_e, id) => memories.remove(id));
   ipcMain.handle('memories:clear', () => memories.clear());
   ipcMain.handle('history:search', (_e, q) => history.search(q));
+  ipcMain.handle('omnibox:suggest', async (_e, q) => ({ history: history.suggest(q, 6), search: await searchSuggestions(q) }));
+  ipcMain.handle('omnibox:snapshot', async () => {
+    // picture of the current page, shown behind the suggestion list (web pages are native views and can't sit under HTML)
+    const wc = activeWC();
+    if (!wc) return null;
+    try { return 'data:image/jpeg;base64,' + (await wc.capturePage()).toJPEG(80).toString('base64'); } catch { return null; }
+  });
   ipcMain.handle('history:clear', () => history.clear());
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)));

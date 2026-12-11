@@ -124,9 +124,36 @@ const history = {
   list() { return readJson('history.json', []); },
   add(url, title) {
     if (!/^https?:/.test(url)) return;
-    const list = this.list().filter((h) => h.url !== url);
-    list.unshift({ url, title, time: Date.now() });
-    writeJson('history.json', list.slice(0, 2000));
+    const all = this.list();
+    const old = all.find((h) => h.url === url);
+    const list = all.filter((h) => h.url !== url);
+    list.unshift({ url, title: title || old?.title, time: Date.now(), visits: (old?.visits || 0) + 1 });
+    writeJson('history.json', list.slice(0, 3000));
+  },
+  // Address bar suggestions: pages whose link starts with what you typed come first,
+  // then pages whose title or link contains it; often-visited and recent pages rank higher.
+  suggest(q, n = 6) {
+    q = q.toLowerCase().trim();
+    if (!q) return [];
+    const strip = (u) => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, '');
+    const now = Date.now();
+    const scored = [];
+    for (const h of this.list()) {
+      const bare = strip(h.url);
+      const title = (h.title || '').toLowerCase();
+      let score = 0;
+      if (bare.startsWith(q)) score = 100;
+      else if (bare.split(/[./?#&=]/).some((part) => part.startsWith(q))) score = 60;
+      else if (title.split(/\s+/).some((w) => w.startsWith(q))) score = 40;
+      else if (bare.includes(q) || title.includes(q)) score = 20;
+      if (!score) continue;
+      score += Math.min(30, (h.visits || 1) * 3);
+      score += Math.max(0, 20 - (now - h.time) / 86400000);   // fresher is better
+      score -= bare.length / 40;                               // shorter links win ties
+      scored.push({ ...h, bare, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, n);
   },
   search(q, n = 6) {
     q = q.toLowerCase();

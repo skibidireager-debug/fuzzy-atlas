@@ -73,8 +73,117 @@ $('newtab-btn').onclick = () => M.newTab();
 $('back').onclick = () => M.command('back');
 $('forward').onclick = () => M.command('forward');
 $('reload').onclick = () => M.command('reload');
-$('address-form').onsubmit = (e) => { e.preventDefault(); M.navigate($('address').value); $('address').blur(); };
-$('address').onfocus = () => setTimeout(() => $('address').select(), 0);
+// ---------- smart address bar (autocomplete like Chrome) ----------
+const omni = { typed: '', items: [], sel: 0, open: false, seq: 0, snapshotting: false };
+const addr = $('address');
+
+function omniClose() {
+  if (!omni.open) return;
+  omni.open = false;
+  $('omni').classList.add('hidden');
+  $('content').style.backgroundImage = '';
+  M.overlay(false);
+}
+async function omniOpen() {
+  if (omni.open) return;
+  omni.open = true;
+  // show a picture of the page behind the list so the page doesn't blink away
+  const shot = await M.pageSnapshot();
+  if (shot && omni.open) $('content').style.backgroundImage = `url(${shot})`;
+  if (omni.open) M.overlay(true);
+}
+
+function omniRender() {
+  const box = $('omni');
+  if (!omni.items.length) { box.innerHTML = ''; return; }
+  box.innerHTML = omni.items.map((it, i) => {
+    const icon = it.kind === 'search'
+      ? '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
+      : `<img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(it.bare.split('/')[0])}" alt="">`;
+    const main = it.kind === 'search'
+      ? `<b>${escapeHtml(it.text)}</b><span class="omni-sub"> – Search</span>`
+      : `<span>${escapeHtml(it.title || it.bare)}</span><span class="omni-sub"> – </span><span class="omni-url">${escapeHtml(prettyUrl(it.url))}</span>`;
+    return `<div class="omni-row${i === omni.sel ? ' sel' : ''}" data-i="${i}">${icon}<div class="omni-text">${main}</div></div>`;
+  }).join('');
+  box.querySelectorAll('.omni-row').forEach((r) => {
+    r.onmousedown = (e) => { e.preventDefault(); omniGo(omni.items[r.dataset.i]); };
+    r.onmouseenter = () => { omni.sel = Number(r.dataset.i); box.querySelectorAll('.omni-row').forEach((x, j) => x.classList.toggle('sel', j === omni.sel)); };
+  });
+}
+
+function omniGo(it) {
+  omniClose();
+  if (!it) M.navigate(addr.value);
+  else if (it.kind === 'search') M.navigate(settings.searchEngine.replace('%s', encodeURIComponent(it.text)));
+  else M.navigate(it.url);
+  addr.blur();
+}
+
+async function omniUpdate(allowInline) {
+  const typed = omni.typed;
+  const seq = ++omni.seq;
+  if (!typed.trim()) { omni.items = []; omniRender(); omniClose(); return; }
+  const r = await M.suggest(typed);
+  if (seq !== omni.seq) return;   // a newer keystroke already arrived
+  const items = [];
+  const hist = r.history || [];
+  // inline completion: best page whose link starts with what was typed
+  const best = hist.find((h) => h.bare.startsWith(typed.toLowerCase()));
+  if (best && allowInline && addr.value === typed && addr.selectionStart === typed.length) {
+    const rest = prettyUrl(best.url).slice(typed.length);
+    if (prettyUrl(best.url).toLowerCase().startsWith(typed.toLowerCase()) && rest) {
+      addr.value = typed + rest;
+      addr.setSelectionRange(typed.length, addr.value.length);
+    }
+  }
+  if (best) items.push({ kind: 'page', ...best });
+  items.push({ kind: 'search', text: typed });
+  for (const q of (r.search || [])) if (q.toLowerCase() !== typed.toLowerCase() && items.filter((x) => x.kind === 'search').length < 4) items.push({ kind: 'search', text: q });
+  for (const h of hist) if (h !== best && items.length < 9) items.push({ kind: 'page', ...h });
+  omni.items = items;
+  omni.sel = 0;
+  omniRender();
+  await omniOpen();
+  $('omni').classList.remove('hidden');
+}
+
+addr.addEventListener('input', (e) => {
+  omni.typed = addr.value.slice(0, addr.selectionStart);
+  const adding = e.inputType && e.inputType.startsWith('insert');
+  omniUpdate(adding);
+});
+addr.addEventListener('keydown', (e) => {
+  if (!omni.open) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = omni.items.length;
+    omni.sel = (omni.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    const it = omni.items[omni.sel];
+    addr.value = it.kind === 'search' ? it.text : prettyUrl(it.url);
+    omniRender();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    omniClose();
+    const t = activeTab(); addr.value = t && t.url !== NEWTAB ? t.url : '';
+    addr.blur();
+  } else if ((e.key === 'Tab' || e.key === 'ArrowRight') && addr.selectionStart !== addr.selectionEnd) {
+    e.preventDefault();
+    addr.setSelectionRange(addr.value.length, addr.value.length);
+    omni.typed = addr.value;
+  }
+});
+addr.addEventListener('blur', () => setTimeout(omniClose, 100));
+
+$('address-form').onsubmit = (e) => {
+  e.preventDefault();
+  // Enter: if the highlighted row is the inline completion (first row) or nothing changed, use what's in the box
+  const it = omni.open ? omni.items[omni.sel] : null;
+  if (it && omni.sel > 0) return omniGo(it);
+  omniClose();
+  M.navigate(addr.value);
+  addr.blur();
+};
+addr.onfocus = () => setTimeout(() => addr.select(), 0);
 
 M.onEvent('focus-address', () => { const t = activeTab(); if (t?.url === NEWTAB) $('nt-input').focus(); else { $('address').focus(); } });
 M.onEvent('toggle-sidebar', () => toggleSidebar());

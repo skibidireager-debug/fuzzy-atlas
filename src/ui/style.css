@@ -280,3 +280,18 @@ body.fs-window.fs-hide:not(.peek) #peek-strip { display: block; }
 .recent .rfav { width: 16px; height: 16px; flex: none; border-radius: 3px; }
 .recent span { flex: 1; min-width: 0; }
 .recent small { max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 0 1 auto; }
+
+/* smart address bar */
+#address-form { position: relative; }
+#omni { position: absolute; left: -6px; right: -6px; top: -4px; padding: 44px 6px 8px; background: var(--bg); border-radius: calc(var(--radius) * 1.3); box-shadow: 0 12px 40px rgba(0,0,0,.22), 0 0 0 1px var(--border); z-index: -1; animation: pop .14s ease both; }
+#address { position: relative; z-index: 1; }
+#omni:empty { display: none; }
+.omni-row { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: calc(var(--radius) * .7); cursor: default; white-space: nowrap; overflow: hidden; }
+.omni-row.sel { background: color-mix(in srgb, var(--brand1) 14%, var(--chrome)); }
+.omni-row img, .omni-row svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.omni-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.omni-sub { color: var(--muted); }
+.omni-url { color: var(--brand1); }
+#content { background-size: cover; background-position: top left; background-repeat: no-repeat; }
+#topbar { position: relative; z-index: 20; }
+#address-form { z-index: 5; }
