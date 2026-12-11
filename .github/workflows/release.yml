@@ -43,7 +43,16 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - name: Build app
-        run: npx electron-builder --mac zip --${{ matrix.arch }} --publish never -c.mac.target=zip -c.mac.identity=null '-c.mac.artifactName=Fuzzy-Atlas-${version}-${{ matrix.label }}.${ext}' || ls dist/*.zip
+        run: npx electron-builder --mac dir --${{ matrix.arch }} --publish never -c.mac.identity=null
+      - name: Sign (ad-hoc) so macOS doesn't call it "damaged", then zip
+        run: |
+          curl -sL -o rcs.tgz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz"
+          tar xzf rcs.tgz
+          RCS=$(ls -d apple-codesign-*/)rcodesign
+          APPDIR=$(ls -d dist/mac*/)
+          "$RCS" sign "$APPDIR/Fuzzy Atlas.app"
+          VERSION=$(node -p "require('./package.json').version")
+          (cd "$APPDIR" && zip -qry "$GITHUB_WORKSPACE/dist/Fuzzy-Atlas-$VERSION-${{ matrix.label }}.zip" "Fuzzy Atlas.app")
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.arch }}
