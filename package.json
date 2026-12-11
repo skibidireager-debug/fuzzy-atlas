@@ -57,5 +57,6 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
   },
-  "updateRepo": "skibidireager-debug/fuzzy-atlas"
+  "updateRepo": "skibidireager-debug/fuzzy-atlas",
+  "repository": "https://github.com/skibidireager-debug/fuzzy-atlas"
 }
