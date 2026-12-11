@@ -39,16 +39,25 @@ M.onTabs((s) => {
   $('forward').disabled = !t.canGoForward;
   const isNew = t.url === NEWTAB;
   $('newtab').classList.toggle('hidden', !isNew);
+  if (prevActive !== t.id) {
+    // replay the fade-in for the page area when switching tabs
+    const c = $('content');
+    c.classList.remove('tab-in'); void c.offsetWidth; c.classList.add('tab-in');
+  }
   if (isNew && prevActive !== t.id) resetNewTab();
 });
 const activeTab = () => state.tabs.find((t) => t.id === state.activeId);
 
+const seenTabs = new Set();
+let lastActive = null;
 function renderTabs() {
   const box = $('tabs');
   box.innerHTML = '';
   for (const t of state.tabs) {
     const el = document.createElement('div');
     el.className = 'tab' + (t.id === state.activeId ? ' active' : '');
+    if (!seenTabs.has(t.id)) { el.classList.add('tab-enter'); seenTabs.add(t.id); }
+    else if (t.id === state.activeId && lastActive !== t.id) el.classList.add('tab-switch');
     const icon = t.loading ? '<span class="spinner"></span>'
       : t.favicon ? `<img src="${escapeHtml(t.favicon)}">`
       : '<span class="logo-dot small"></span>';
@@ -57,6 +66,7 @@ function renderTabs() {
     el.onclick = (e) => { if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else M.activateTab(t.id); };
     box.appendChild(el);
   }
+  lastActive = state.activeId;
 }
 
 $('newtab-btn').onclick = () => M.newTab();

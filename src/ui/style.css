@@ -266,3 +266,11 @@ body.fs-window.fs-hide:not(.peek) #peek-strip { display: block; }
 #peek-strip { -webkit-app-region: no-drag; }
 .pill-btn.update { background: var(--brand1); color: #fff; border-color: var(--brand1); animation: glow 2.4s ease-in-out infinite; }
 @keyframes glow { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand1) 50%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand1) 0%, transparent); } }
+
+/* tab animations */
+.tab-enter { animation: tabEnter .28s cubic-bezier(.2,.9,.3,1.2) both; transform-origin: left center; }
+@keyframes tabEnter { from { opacity: 0; transform: translateY(6px) scale(.85); max-width: 0; } to { opacity: 1; transform: none; max-width: 210px; } }
+.tab-switch { animation: tabSwitch .25s ease both; }
+@keyframes tabSwitch { 0% { transform: scale(.96); } 60% { transform: scale(1.03); } 100% { transform: none; } }
+#content.tab-in #newtab:not(.hidden) .nt-inner { animation: pageIn .3s ease both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }

@@ -113,7 +113,23 @@ function closeTab(id) {
   pushTabs(); layout();
 }
 
-function activate(id) { if (tabs.has(id)) { activeId = id; pushTabs(); layout(); } }
+function activate(id) {
+  if (!tabs.has(id)) return;
+  const changed = id !== activeId;
+  activeId = id; pushTabs(); layout();
+  if (changed && settings.get().animations !== false) slideIn(tabs.get(id));
+}
+
+// A small slide-up when a web page tab is shown (pages are native views, so CSS can't animate them).
+function slideIn(t) {
+  if (!t?.view || t.url === NEWTAB || overlayOpen) return;
+  const steps = [12, 7, 4, 2, 1, 0];
+  steps.forEach((dy, i) => setTimeout(() => {
+    if (activeId !== t.id || overlayOpen || !t.view) return;
+    const b = contentBounds;
+    t.view.setBounds({ x: b.x, y: b.y + dy, width: b.width, height: b.height - dy });
+  }, i * 16));
+}
 const active = () => tabs.get(activeId);
 const activeWC = () => { const t = active(); return t?.view && t.url !== NEWTAB ? t.view.webContents : null; };
 
