@@ -1,7 +1,7 @@
 {
   "name": "fuzzy-atlas",
   "productName": "Fuzzy Atlas",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "An AI web browser with a built-in chat sidebar (ChatGPT or Claude).",
   "main": "src/main.js",
   "scripts": {

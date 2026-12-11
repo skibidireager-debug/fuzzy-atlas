@@ -64,7 +64,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: npx electron-builder --win portable --x64 --publish never "-c.portable.artifactName=Fuzzy-Atlas-${version}-Windows.exe"
+      - name: Build app
+        shell: bash
+        run: npx electron-builder --win portable --x64 --publish never '-c.portable.artifactName=Fuzzy-Atlas-${version}-Windows.exe'
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: 'dist/*.exe' }
 
