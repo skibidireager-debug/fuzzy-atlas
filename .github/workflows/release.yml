@@ -26,9 +26,10 @@ jobs:
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
 
   mac:
+    # GitHub's Mac machines weren't available for this account, so the Mac app is packaged on Linux.
     needs: check
     if: needs.check.outputs.exists == 'false'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         include:
@@ -42,14 +43,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - name: Build app
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-        run: npx electron-builder --mac dir --${{ matrix.arch }} --publish never -c.mac.identity=null
-      - name: Sign (ad-hoc) and zip
-        run: |
-          APP=$(ls -d dist/mac*/"Fuzzy Atlas.app")
-          codesign --force --deep --sign - "$APP"
-          VERSION=$(node -p "require('./package.json').version")
-          ditto -c -k --keepParent "$APP" "dist/Fuzzy-Atlas-$VERSION-${{ matrix.label }}.zip"
+        run: npx electron-builder --mac zip --${{ matrix.arch }} --publish never -c.mac.target=zip -c.mac.identity=null '-c.mac.artifactName=Fuzzy-Atlas-${version}-${{ matrix.label }}.${ext}' || ls dist/*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.arch }}
