@@ -77,6 +77,16 @@ const DEFAULT_SETTINGS = {
   homePage: 'atlas://newtab',
   memoriesEnabled: false,          // opt-in, like Atlas
   agentMaxSteps: 25,
+  // admin panel switches
+  featAI: true,            // AI button and sidebar
+  featAgent: true,         // agent mode
+  featSuggest: true,       // online search suggestions in the address bar
+  autoUpdate: true,        // look for updates by itself
+  featInspect: true,       // "Inspect" in the right-click menu (developer tools)
+  statsEnabled: false,     // count usage on this computer (opt-in)
+  shareUsage: false,       // opt-in: be counted on the owner's online user dashboard
+  installId: '',           // random ID, only created when shareUsage is ticked
+  installRegistered: false,
 };
 
 function encrypt(text) {

@@ -278,6 +278,9 @@
           <p class="hint">Memories are stored only on this computer. When on, relevant pages you visited are shared with the AI as context when you chat.</p>
           <div id="mem-list"></div>
           <button class="small danger" id="mem-clear">Delete all memories</button>
+          <h3>User count</h3>
+          <label class="row check"><input type="checkbox" id="s-share" /> Count me as a Fuzzy Atlas user</label>
+          <p class="hint">Sends only a random ID, the app version, Mac or Windows, and when you last opened Fuzzy Atlas to the app owner's private dashboard. No name, email or IP address. Turning it off deletes your entry.</p>
           <h3>Updates</h3>
           <p class="hint">You have Fuzzy Atlas <b id="app-version"></b>. It checks for new versions by itself.</p>
           <button class="small" id="check-update">Check for updates</button> <span id="update-status" class="hint"></span>
@@ -290,12 +293,82 @@
           <h3>My setup</h3>
           <p class="hint">Save all your settings to a file (your API keys are never included), load one, or start fresh.</p>
           <div class="row"><button class="small" id="export-setup">Save my setup…</button><button class="small" id="import-setup">Load a setup…</button><button class="small danger" id="reset-setup">Reset everything</button></div>
+          <h3>Admin panel</h3>
+          <p class="hint">Your private control room: app info, error log, updates, feature switches and usage stats. Locked with a PIN. Shortcut: <b class="kbd-mod"></b>+Shift+A.</p>
+          <button class="small" id="open-admin">Open admin panel…</button>
           <h3>Custom style (advanced)</h3>
           <p class="hint">Paste CSS here to restyle anything in the browser. Example: <code>.tab { border-radius: 0 }</code></p>
           <textarea id="s-css" rows="5" spellcheck="false" placeholder="/* your CSS */"></textarea>
         </section>
       </div>
       <div class="modal-foot"><button id="s-cancel" class="small">Cancel</button><button id="s-save" class="primary">Save</button></div>
+    </div>
+  </div>
+
+  <div id="admin" class="hidden">
+    <div class="modal-card admin-card">
+      <div class="modal-head"><h2>🛡️ Admin panel</h2><div><button id="adm-lockbtn" class="small hidden">Lock</button><button id="adm-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div></div>
+      <div id="adm-gate" class="adm-gate">
+        <div class="adm-lock">🔒</div>
+        <p id="adm-gate-msg">Enter your admin PIN</p>
+        <form id="adm-gate-form"><input id="adm-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" /><input id="adm-pin2" class="hidden" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Type it again" /><button class="primary" id="adm-go">Unlock</button></form>
+        <p id="adm-gate-err" class="adm-err"></p>
+        <button id="adm-forgot" class="linkish">Forgot the PIN?</button>
+      </div>
+      <div id="adm-main" class="hidden">
+        <nav class="modal-tabs">
+          <button class="atab on" data-sec="adm-overview">Overview</button>
+          <button class="atab" data-sec="adm-errors">Error log</button>
+          <button class="atab" data-sec="adm-updates">Updates</button>
+          <button class="atab" data-sec="adm-switches">Switches</button>
+          <button class="atab" data-sec="adm-stats">Usage stats</button>
+          <button class="atab" data-sec="adm-online">Users online</button>
+        </nav>
+        <div class="modal-body">
+          <section id="adm-overview" class="asec">
+            <div id="adm-info" class="adm-grid"></div>
+            <div class="row"><button class="small" id="adm-opendata">Open data folder</button><button class="small" id="adm-restart">Restart Fuzzy Atlas</button><button class="small" id="adm-changepin">Change PIN</button></div>
+          </section>
+          <section id="adm-errors" class="asec hidden">
+            <div class="row"><button class="small" id="adm-err-refresh">Refresh</button><button class="small" id="adm-err-copy">Copy all</button><button class="small" id="adm-err-test">Add a test entry</button><button class="small danger" id="adm-err-clear">Clear log</button></div>
+            <div id="adm-err-list"></div>
+          </section>
+          <section id="adm-updates" class="asec hidden">
+            <p class="hint">You have version <b id="adm-ver"></b>. Updates come from your GitHub page.</p>
+            <div class="row"><button class="small" id="adm-upd-check">Check now</button><button class="small" id="adm-upd-force">Reinstall latest version</button></div>
+            <p id="adm-upd-status" class="hint"></p>
+            <label class="row check"><input type="checkbox" id="adm-autoupdate" /> Look for updates by itself (at start and every 6 hours)</label>
+          </section>
+          <section id="adm-switches" class="asec hidden">
+            <p class="hint">Turn parts of the browser on or off. Changes apply straight away.</p>
+            <label class="row check"><input type="checkbox" data-feat="featAI" /> AI assistant (Ask button, sidebar, “Ask AI” in right-click)</label>
+            <label class="row check"><input type="checkbox" data-feat="featAgent" /> Agent mode (AI can click and type on pages)</label>
+            <label class="row check"><input type="checkbox" data-feat="featSuggest" /> Search suggestions while typing in the address bar</label>
+            <label class="row check"><input type="checkbox" data-feat="memoriesEnabled" /> Browser memories</label>
+            <label class="row check"><input type="checkbox" data-feat="featInspect" /> “Inspect” in the right-click menu</label>
+            <label class="row check"><input type="checkbox" data-feat="animations" /> Animations</label>
+            <label class="row check"><input type="checkbox" data-feat="sparkles" /> Sparkles</label>
+          </section>
+          <section id="adm-stats" class="asec hidden">
+            <label class="row check"><input type="checkbox" id="adm-stats-on" /> Count how I use Fuzzy Atlas</label>
+            <p class="hint">Off by default. Counts are kept only on this computer and are never sent anywhere.</p>
+            <div id="adm-stats-body"></div>
+            <button class="small danger" id="adm-stats-reset">Reset stats</button>
+          </section>
+          <section id="adm-online" class="asec hidden">
+            <div id="adm-on-off" class="hint">The online dashboard isn't connected to Firebase yet. It will work after the next update.</div>
+            <form id="adm-on-login" class="hidden">
+              <p class="hint">Sign in with the email and password you added in Firebase Authentication.</p>
+              <div class="row"><input id="adm-on-email" type="email" placeholder="Email" autocomplete="username" /><input id="adm-on-pass" type="password" placeholder="Password" autocomplete="current-password" /><button class="primary" id="adm-on-go">Sign in</button></div>
+              <p id="adm-on-err" class="adm-err"></p>
+            </form>
+            <div id="adm-on-dash" class="hidden">
+              <div class="row"><span class="hint" id="adm-on-who"></span><button class="small" id="adm-on-refresh">Refresh</button><button class="small" id="adm-on-out">Sign out</button></div>
+              <div id="adm-on-body"></div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -307,6 +380,7 @@
         <p class="ob-sub">Let's set up your browser. It takes a minute.</p>
         <label class="ob-field">What should we call you?<input id="ob-name" placeholder="Your name" /></label>
         <div class="ob-field">Pick your emoji<div id="ob-emojis" class="ob-emojis"></div></div>
+        <label class="ob-consent"><input type="checkbox" id="ob-share" /> <span><b>Count me as a Fuzzy Atlas user</b> (optional). Sends only a random ID, the app version, Mac or Windows, and when you last opened the app. No name, email or IP address. You can turn it off any time in Settings, and that deletes your entry.</span></label>
         <button class="primary ob-next" id="ob-1">Create my profile</button>
       </div>
       <div class="ob-step hidden" data-step="2">

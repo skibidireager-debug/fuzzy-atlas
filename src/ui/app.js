@@ -22,7 +22,7 @@ function sendLayout() {
 new ResizeObserver(sendLayout).observe($('content'));
 window.addEventListener('resize', sendLayout);
 
-M.onPlatform((p) => { document.body.classList.add('platform-' + p); setTimeout(sendLayout, 50); });
+M.onPlatform((p) => { document.body.classList.add('platform-' + p); document.querySelectorAll('.kbd-mod').forEach((k) => (k.textContent = p === 'darwin' ? '⌘' : 'Ctrl')); setTimeout(sendLayout, 50); });
 
 // hide broken favicons (inline onerror is blocked by the security policy)
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
@@ -192,7 +192,7 @@ function displayUrl(u) {
 }
 
 M.onEvent('focus-address', () => { const t = activeTab(); if (t?.url === NEWTAB) $('nt-input').focus(); else { $('address').focus(); } });
-M.onEvent('toggle-sidebar', () => toggleSidebar());
+M.onEvent('toggle-sidebar', () => { if (settings.featAI !== false) toggleSidebar(); });
 M.onEvent('summarize', () => { openSidebar(); sendSidebar('Summarize this page'); });
 M.onEvent('ask-selection', (text) => {
   openSidebar();
@@ -470,6 +470,16 @@ function applyLook(s) {
   $('home').classList.toggle('hidden', s.showHomeButton === false);
   $('custom-css').textContent = s.customCss || '';
   setTimeout(sendLayout, 30);
+  applyFeatures(s);
+}
+function applyFeatures(s) {
+  const ai = s.featAI !== false, agent = s.featAgent !== false;
+  $('ask-btn').classList.toggle('hidden', !ai);
+  if (!ai && !$('sidebar').classList.contains('hidden')) toggleSidebar();
+  $('agent-toggle').classList.toggle('hidden', !agent);
+  $('nt-agent').classList.toggle('hidden', !agent || !ai);
+  if (!agent && agentMode) $('agent-toggle').click();
+  if (!agent && ntAgent) $('nt-agent').click();
 }
 
 // ---------- wallpaper ----------
@@ -686,7 +696,7 @@ $('ob-return').onclick = () => { showOnboard(true); obStep(onboarding.step); };
 $('ob-2').onclick = () => obStep(3);
 $('ob-3').onclick = () => obStep(4);
 async function finishOnboarding() {
-  settings = await M.setSettings({ onboarded: true });
+  settings = await M.setSettings({ onboarded: true, shareUsage: $('ob-share').checked });
   onboarding.active = false;
   showOnboard(false); $('ob-return').classList.add('hidden');
   refreshNewTab();
@@ -823,6 +833,7 @@ async function openSettings() {
   $('s-search').value = settings.searchEngine;
   $('s-steps').value = settings.agentMaxSteps;
   $('s-memories').checked = settings.memoriesEnabled;
+  $('s-share').checked = !!settings.shareUsage;
   $('s-theme').value = settings.theme;
   $('s-accent').value = settings.accent;
   $('s-side').value = settings.sidebarSide;
@@ -937,7 +948,7 @@ async function saveSettings() {
     ollamaUrl: $('s-ollama-url').value.trim() || 'http://localhost:11434',
     searchEngine: $('s-search').value,
     agentMaxSteps: Math.max(1, Math.min(100, Number($('s-steps').value) || 25)),
-    memoriesEnabled: $('s-memories').checked,
+    memoriesEnabled: $('s-memories').checked, shareUsage: $('s-share').checked,
     ...lookFromForm(),
   };
   for (const p of ['openai', 'anthropic', 'gemini', 'ollama']) {
@@ -967,7 +978,11 @@ document.querySelectorAll('[data-load]').forEach((b) => (b.onclick = async (e) =
   }
 }));
 
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) closeSettings(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('admin').classList.contains('hidden')) closeAdmin();
+  else if (!$('modal').classList.contains('hidden')) closeSettings();
+});
 
 (async () => {
   settings = await M.getSettings();
@@ -977,3 +992,217 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moda
   refreshProfile();
   if (!settings.onboarded) setTimeout(startOnboarding, 300);
 })();
+
+// ---------- admin panel (PIN-locked, everything stays on this computer) ----------
+const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+let admGateMode = 'unlock'; // 'unlock' | 'create' | 'change'
+function fmtTime(t) { return t ? new Date(t).toLocaleString() : 'never'; }
+function fmtBytes(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function fmtUptime(sec) { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${m} min`; }
+
+async function openAdmin() {
+  if (!$('modal').classList.contains('hidden')) closeSettings();
+  if (!$('onboard').classList.contains('hidden')) return;
+  $('admin').classList.remove('hidden');
+  M.overlay(true);
+  const st = await M.admin.state();
+  if (st.unlocked) return showAdminMain();
+  showGate(st.hasPin ? 'unlock' : 'create');
+}
+function closeAdmin() { $('admin').classList.add('hidden'); M.overlay(false); }
+function showGate(mode) {
+  admGateMode = mode;
+  $('adm-gate').classList.remove('hidden');
+  $('adm-main').classList.add('hidden');
+  $('adm-lockbtn').classList.add('hidden');
+  $('adm-pin').value = ''; $('adm-pin2').value = ''; $('adm-gate-err').textContent = '';
+  const create = mode !== 'unlock';
+  $('adm-pin2').classList.toggle('hidden', !create);
+  $('adm-forgot').classList.toggle('hidden', create);
+  $('adm-gate-msg').textContent = mode === 'create' ? 'Make a PIN (4 to 8 numbers) so only you can open this.' : mode === 'change' ? 'Type your new PIN.' : 'Enter your admin PIN';
+  $('adm-go').textContent = create ? 'Save PIN' : 'Unlock';
+  setTimeout(() => $('adm-pin').focus(), 30);
+}
+$('adm-gate-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const pin = $('adm-pin').value.trim();
+  $('adm-gate-err').textContent = '';
+  try {
+    if (admGateMode === 'unlock') {
+      if (await M.admin.unlock(pin)) showAdminMain();
+      else { $('adm-gate-err').textContent = 'Wrong PIN.'; $('adm-pin').value = ''; $('adm-gate').classList.add('shake'); setTimeout(() => $('adm-gate').classList.remove('shake'), 400); }
+    } else {
+      if (pin !== $('adm-pin2').value.trim()) { $('adm-gate-err').textContent = 'The two PINs are different.'; return; }
+      await M.admin.setPin(pin);
+      showAdminMain();
+    }
+  } catch (err) { $('adm-gate-err').textContent = cleanErr(err); }
+};
+$('adm-forgot').onclick = async () => {
+  if (!confirm('Remove the PIN? To keep things private, this also deletes the error log and usage stats.')) return;
+  await M.admin.forget();
+  showGate('create');
+};
+$('adm-close').onclick = closeAdmin;
+$('adm-lockbtn').onclick = async () => { await M.admin.lock(); showGate('unlock'); };
+$('open-admin').onclick = (e) => { e.preventDefault(); openAdmin(); };
+M.onEvent('open-admin', openAdmin);
+document.querySelectorAll('.atab').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('.atab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.asec').forEach((x) => x.classList.toggle('hidden', x.id !== b.dataset.sec));
+  renderAdmin(b.dataset.sec);
+}));
+
+async function showAdminMain() {
+  $('adm-gate').classList.add('hidden');
+  $('adm-main').classList.remove('hidden');
+  $('adm-lockbtn').classList.remove('hidden');
+  const on = document.querySelector('.atab.on')?.dataset.sec || 'adm-overview';
+  await renderAdmin(on);
+}
+async function renderAdmin(sec) {
+  try {
+    settings = await M.getSettings();
+    if (sec === 'adm-overview') {
+      const i = await M.admin.info();
+      const rows = [
+        ['Version', i.version], ['Computer', `${{ darwin: 'Mac', win32: 'Windows', linux: 'Linux' }[i.platform] || i.platform} (${i.arch === 'arm64' ? 'Apple chip / ARM' : i.arch})`],
+        ['Running for', fmtUptime(i.uptime)], ['Memory used', i.memoryMB + ' MB'],
+        ['Tabs open', i.tabsOpen], ['History entries', i.history], ['Memories', i.memories], ['Saved data', fmtBytes(i.dataBytes)],
+        ['AI service', { gemini: 'Google Gemini', ollama: 'Ollama', openai: 'ChatGPT', anthropic: 'Claude' }[i.provider] || i.provider],
+        ['Engine', `Chrome ${i.chrome.split('.')[0]} · Electron ${i.electron}`],
+      ];
+      $('adm-info').innerHTML = rows.map(([k, v]) => `<div class="adm-tile"><small>${escapeHtml(k)}</small><b>${escapeHtml(v)}</b></div>`).join('') +
+        `<div class="adm-tile wide"><small>Data folder</small><code>${escapeHtml(i.dataFolder)}</code></div>`;
+    }
+    if (sec === 'adm-errors') {
+      const list = await M.admin.errors();
+      $('adm-err-list').innerHTML = list.length ? list.slice(0, 200).map((e) =>
+        `<details class="adm-err-row"><summary><span class="adm-src src-${escapeHtml(e.source)}">${escapeHtml(e.source)}</span> ${escapeHtml(e.message)}<small>${escapeHtml(fmtTime(e.time))} · v${escapeHtml(e.version || '?')}</small></summary>${e.detail ? `<pre>${escapeHtml(e.detail)}</pre>` : ''}</details>`).join('')
+        : '<p class="hint">No errors. Everything is running smoothly ✨</p>';
+    }
+    if (sec === 'adm-updates') {
+      $('adm-ver').textContent = await M.version();
+      $('adm-autoupdate').checked = settings.autoUpdate !== false;
+    }
+    if (sec === 'adm-switches') {
+      document.querySelectorAll('[data-feat]').forEach((c) => (c.checked = !!settings[c.dataset.feat]));
+    }
+    if (sec === 'adm-online') await renderOnline();
+    if (sec === 'adm-stats') {
+      $('adm-stats-on').checked = !!settings.statsEnabled;
+      const st = await M.admin.stats();
+      const c = st.counts || {};
+      const labels = [['appOpens', 'Times opened'], ['tabsOpened', 'Tabs opened'], ['pagesVisited', 'Pages visited'], ['searches', 'Searches'], ['aiMessages', 'AI messages'], ['agentRuns', 'Agent tasks']];
+      const days = Object.entries(st.days || {}).sort().slice(-14);
+      const max = Math.max(1, ...days.map((d) => d[1]));
+      $('adm-stats-body').innerHTML = `<div class="adm-grid">${labels.map(([k, l]) => `<div class="adm-tile"><small>${l}</small><b>${c[k] || 0}</b></div>`).join('')}
+        <div class="adm-tile"><small>Last used</small><b>${escapeHtml(fmtTime(st.lastUsed))}</b></div><div class="adm-tile"><small>Counting since</small><b>${escapeHtml(new Date(st.since).toLocaleDateString())}</b></div></div>` +
+        (days.length ? `<h3>Activity, last ${days.length} days</h3><div class="adm-bars">${days.map(([d, n]) => `<div title="${escapeHtml(d)}: ${n}"><i style="height:${Math.round((n / max) * 100)}%"></i><small>${escapeHtml(d.slice(8))}</small></div>`).join('')}</div>` : '') +
+        (st.topSites.length ? `<h3>Most visited sites</h3><ol class="adm-sites">${st.topSites.map(([h, n]) => `<li><span>${escapeHtml(h)}</span><b>${n}</b></li>`).join('')}</ol>` : '') +
+        (!settings.statsEnabled ? '<p class="hint">Counting is off, so nothing new is being recorded.</p>' : '');
+    }
+  } catch (err) {
+    if (cleanErr(err) === 'Locked') showGate('unlock');
+  }
+}
+$('adm-opendata').onclick = () => M.admin.openData();
+$('adm-restart').onclick = () => M.admin.restart();
+$('adm-changepin').onclick = () => showGate('change');
+$('adm-err-refresh').onclick = () => renderAdmin('adm-errors');
+$('adm-err-clear').onclick = async () => { await M.admin.clearErrors(); renderAdmin('adm-errors'); };
+$('adm-err-test').onclick = async () => { await M.admin.testError(); renderAdmin('adm-errors'); };
+$('adm-err-copy').onclick = async () => {
+  const list = await M.admin.errors();
+  await navigator.clipboard.writeText(list.map((e) => `[${new Date(e.time).toISOString()}] (${e.source}) v${e.version} ${e.message}${e.detail ? '\n  ' + e.detail : ''}`).join('\n') || 'No errors');
+  $('adm-err-copy').textContent = 'Copied!'; setTimeout(() => ($('adm-err-copy').textContent = 'Copy all'), 1500);
+};
+$('adm-upd-check').onclick = async () => {
+  $('adm-upd-status').textContent = 'Checking…';
+  try {
+    const r = await M.checkUpdate();
+    $('adm-upd-status').textContent = r.error || (r.available ? `Version ${r.latest} is ready. Press “Reinstall latest version” or the Update button at the top.` : `You have the newest version (${r.latest}).`);
+    if (r.available) showUpdate(r);
+  } catch (e) { $('adm-upd-status').textContent = 'Could not check: ' + cleanErr(e); }
+};
+$('adm-upd-force').onclick = async () => {
+  if (!confirm('Download the latest version and restart Fuzzy Atlas?')) return;
+  $('adm-upd-status').textContent = 'Starting…';
+  try { const r = await M.admin.reinstall(); if (r === 'opened') $('adm-upd-status').textContent = 'Opened the download page.'; }
+  catch (e) { $('adm-upd-status').textContent = 'Failed: ' + cleanErr(e); }
+};
+M.onEvent('update-progress', (p) => { if (!$('admin').classList.contains('hidden')) $('adm-upd-status').textContent = p === 'installing' ? 'Installing… restarting' : `Downloading ${p}%`; });
+$('adm-autoupdate').onchange = async () => { settings = await M.setSettings({ autoUpdate: $('adm-autoupdate').checked }); };
+document.querySelectorAll('[data-feat]').forEach((c) => (c.onchange = async () => {
+  settings = await M.setSettings({ [c.dataset.feat]: c.checked });
+  applyLook(settings);
+}));
+$('adm-stats-on').onchange = async () => { settings = await M.setSettings({ statsEnabled: $('adm-stats-on').checked }); renderAdmin('adm-stats'); };
+$('adm-stats-reset').onclick = async () => { if (confirm('Reset all usage stats?')) { await M.admin.resetStats(); renderAdmin('adm-stats'); } };
+
+// ---------- admin: online user dashboard (owner signs in with their Firebase login) ----------
+function ago(t) {
+  const m = Math.round((Date.now() - new Date(t)) / 60000);
+  if (m < 2) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+  const d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
+}
+async function renderOnline() {
+  const enabled = await M.admin.onlineEnabled();
+  $('adm-on-off').classList.toggle('hidden', enabled);
+  if (!enabled) { $('adm-on-login').classList.add('hidden'); $('adm-on-dash').classList.add('hidden'); return; }
+  const st = await M.admin.onlineState();
+  $('adm-on-login').classList.toggle('hidden', st.signedIn);
+  $('adm-on-dash').classList.toggle('hidden', !st.signedIn);
+  if (!st.signedIn) return;
+  $('adm-on-body').innerHTML = '<p class="hint">Loading…</p>';
+  try {
+    const { users, email } = await M.admin.onlineDashboard();
+    $('adm-on-who').textContent = 'Signed in as ' + email;
+    const day = 86400000, now = Date.now();
+    const active = (n) => users.filter((u) => now - new Date(u.lastSeen) < n * day).length;
+    const newWeek = users.filter((u) => now - new Date(u.createdAt) < 7 * day).length;
+    // sign-ups per day, last 30 days, plus running total
+    const days = [...Array(30)].map((_, i) => new Date(now - (29 - i) * day).toISOString().slice(0, 10));
+    const per = Object.fromEntries(days.map((d) => [d, 0]));
+    users.forEach((u) => { const d = String(u.createdAt).slice(0, 10); if (d in per) per[d]++; });
+    const before = users.filter((u) => String(u.createdAt).slice(0, 10) < days[0]).length;
+    let run = before; const totals = days.map((d) => (run += per[d]));
+    const maxT = Math.max(1, ...totals), W = 600, H = 120;
+    const pts = totals.map((t, i) => `${(i / 29) * W},${H - (t / maxT) * (H - 10)}`).join(' ');
+    const maxD = Math.max(1, ...Object.values(per));
+    const plat = {}; users.forEach((u) => { const p = u.platform.startsWith('mac') ? 'Mac' : u.platform.startsWith('windows') ? 'Windows' : 'Other'; plat[p] = (plat[p] || 0) + 1; });
+    $('adm-on-body').innerHTML = `
+      <div class="adm-grid">
+        <div class="adm-tile"><small>Total users</small><b>${users.length}</b></div>
+        <div class="adm-tile"><small>Active today</small><b>${active(1)}</b></div>
+        <div class="adm-tile"><small>Active this week</small><b>${active(7)}</b></div>
+        <div class="adm-tile"><small>New this week</small><b>${newWeek}</b></div>
+        <div class="adm-tile"><small>Computers</small><b>${Object.entries(plat).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'}</b></div>
+      </div>
+      <h3>Sign-ups, last 30 days</h3>
+      <svg class="adm-chart" viewBox="0 0 ${W} ${H + 4}" preserveAspectRatio="none">
+        ${days.map((d, i) => `<rect x="${(i / 30) * W + 2}" width="${W / 30 - 4}" y="${H - (per[d] / maxD) * (H * 0.5)}" height="${(per[d] / maxD) * (H * 0.5)}" rx="2"><title>${d}: ${per[d]} new</title></rect>`).join('')}
+        <polyline points="${pts}" fill="none" stroke-width="2.5" />
+      </svg>
+      <div class="adm-legend"><span><i class="bar"></i>New per day</span><span><i class="line"></i>Total users</span><span>${escapeHtml(days[0].slice(5))} → today</span></div>
+      <h3>Users (newest activity first)</h3>
+      <table class="adm-table"><thead><tr><th>User</th><th>Computer</th><th>Version</th><th>Joined</th><th>Last connected</th></tr></thead><tbody>
+        ${users.slice(0, 300).map((u) => `<tr><td><code>#${escapeHtml(u.id)}</code></td><td>${escapeHtml(u.platform)}</td><td>${escapeHtml(u.version)}</td><td>${escapeHtml(new Date(u.createdAt).toLocaleDateString())}</td><td title="${escapeHtml(new Date(u.lastSeen).toLocaleString())}">${escapeHtml(ago(u.lastSeen))}</td></tr>`).join('') || '<tr><td colspan="5" class="hint">No users counted yet.</td></tr>'}
+      </tbody></table>`;
+  } catch (e) {
+    const msg = cleanErr(e);
+    if (msg === 'Signed out' || msg === 'Locked') return renderOnline();
+    $('adm-on-body').innerHTML = `<p class="adm-err">${escapeHtml(msg)}</p>`;
+  }
+}
+$('adm-on-login').onsubmit = async (e) => {
+  e.preventDefault();
+  $('adm-on-err').textContent = '';
+  $('adm-on-go').disabled = true;
+  try { await M.admin.onlineSignIn($('adm-on-email').value.trim(), $('adm-on-pass').value); $('adm-on-pass').value = ''; renderOnline(); }
+  catch (err) { $('adm-on-err').textContent = cleanErr(err); }
+  finally { $('adm-on-go').disabled = false; }
+};
+$('adm-on-refresh').onclick = renderOnline;
+$('adm-on-out').onclick = async () => { await M.admin.onlineSignOut(); renderOnline(); };

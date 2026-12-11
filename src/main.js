@@ -7,6 +7,12 @@ const { settings, memories, history, session, file: dataFile } = require('./stor
 const { chatStream, listModels } = require('./ai');
 const { runAgent } = require('./agent');
 const updater = require('./updater');
+const admin = require('./admin');
+const online = require('./online');
+admin.stats.enabled = () => !!settings.get().statsEnabled;
+process.on('uncaughtException', (e) => { admin.errors.add('app', e?.message || e, e?.stack); console.error(e); });
+process.on('unhandledRejection', (e) => admin.errors.add('app', e?.message || e, e?.stack));
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') admin.errors.add('app', `${d.type} process stopped (${d.reason})`); });
 
 const NEWTAB = 'atlas://newtab';
 
@@ -86,6 +92,7 @@ function ensureView(t) {
   });
   wc.setWindowOpenHandler(({ url }) => { createTab(url); return { action: 'deny' }; });
   wc.on('context-menu', (_e, p) => pageContextMenu(t, p));
+  wc.on('render-process-gone', (_e, d) => admin.errors.add('page', `A page stopped working (${d.reason})`, t.url));
   wc.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
   return view;
 }
@@ -93,6 +100,7 @@ function ensureView(t) {
 function createTab(url = NEWTAB, activate = true) {
   const t = { id: nextId++, view: null, url: NEWTAB, title: 'New Tab', favicon: null, loading: false };
   tabs.set(t.id, t);
+  admin.stats.count('tabsOpened');
   if (activate) activeId = t.id;
   if (url !== NEWTAB) navigate(t.id, url); else { pushTabs(); layout(); }
   return t;
@@ -102,6 +110,7 @@ function navigate(id, input) {
   const t = tabs.get(id);
   if (!t) return;
   const url = toUrl(input);
+  if (typeof input === 'string' && url.startsWith(settings.get().searchEngine.split('%s')[0]) && !input.startsWith(url)) admin.stats.count('searches');
   if (url === NEWTAB) { t.url = NEWTAB; t.title = 'New Tab'; pushTabs(); layout(); return; }
   t.url = url;
   ensureView(t).webContents.loadURL(url).catch(() => {});
@@ -163,6 +172,7 @@ function handleShortcut(input) {
   const mod = process.platform === 'darwin' ? input.meta : input.control;
   if (!mod) return false;
   const k = input.key.toLowerCase();
+  if (input.shift && k === 'a') { send('open-admin'); return true; }
   const map = { t: 'new-tab', w: 'close-tab', l: 'focus-address', r: 'reload', e: 'toggle-sidebar', '[': 'back', ']': 'forward' };
   if (!map[k]) return false;
   doCommand(map[k]);
@@ -186,7 +196,7 @@ function doCommand(cmd) {
 function pageContextMenu(t, p) {
   const items = [];
   if (p.selectionText) {
-    items.push({ label: 'Ask AI about “' + p.selectionText.slice(0, 30) + (p.selectionText.length > 30 ? '…' : '') + '”', click: () => send('ask-selection', p.selectionText) });
+    if (settings.get().featAI !== false) items.push({ label: 'Ask AI about “' + p.selectionText.slice(0, 30) + (p.selectionText.length > 30 ? '…' : '') + '”', click: () => send('ask-selection', p.selectionText) });
     items.push({ label: 'Copy', role: 'copy' }, { type: 'separator' });
   }
   if (p.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' });
@@ -196,8 +206,9 @@ function pageContextMenu(t, p) {
   }
   items.push({ label: 'Back', enabled: t.view.webContents.navigationHistory.canGoBack(), click: () => t.view.webContents.navigationHistory.goBack() });
   items.push({ label: 'Reload', click: () => t.view.webContents.reload() });
-  items.push({ label: 'Summarize this page', click: () => send('summarize') });
-  items.push({ type: 'separator' }, { label: 'Inspect', click: () => t.view.webContents.inspectElement(p.x, p.y) });
+  const st = settings.get();
+  if (st.featAI !== false) items.push({ label: 'Summarize this page', click: () => send('summarize') });
+  if (st.featInspect !== false) items.push({ type: 'separator' }, { label: 'Inspect', click: () => t.view.webContents.inspectElement(p.x, p.y) });
   Menu.buildFromTemplate(items).popup({ window: win });
 }
 
@@ -215,6 +226,7 @@ async function onPageLoaded(t) {
   const wc = t.view?.webContents;
   if (!wc || t.url === NEWTAB) return;
   history.add(wc.getURL(), wc.getTitle());
+  admin.stats.site(wc.getURL());
   if (!settings.get().memoriesEnabled) return;
   const page = await readPage(wc);
   if (page && /^https?:/.test(page.url) && page.text.length > 200) {
@@ -242,9 +254,11 @@ async function handleChat({ reqId, messages, includePage, pageOverride }) {
       system += `\n\nBrowser memories (pages the user visited earlier that may be related):\n` +
         mems.map((m) => `- ${m.title} (${m.url}), visited ${new Date(m.time).toDateString()}: ${m.snippet.slice(0, 400)}`).join('\n');
     }
+    admin.stats.count('aiMessages');
     await chatStream({ system, messages, signal: controller.signal, onDelta: (t) => send('chat-delta', { reqId, text: t }) });
     send('chat-done', { reqId, page: page ? { url: page.url, title: page.title } : null, memories: mems.length });
   } catch (e) {
+    if (!controller.signal.aborted) admin.errors.add('ai', e.message);
     send('chat-done', { reqId, error: controller.signal.aborted ? null : e.message });
   } finally { running.delete(reqId); }
 }
@@ -254,6 +268,8 @@ async function handleAgent({ reqId, task }) {
   running.set(reqId, controller);
   if (!active()) createTab();
   try {
+    if (settings.get().featAgent === false) throw new Error('Agent mode is switched off in the admin panel.');
+    admin.stats.count('agentRuns');
     await runAgent({
       task,
       maxSteps: settings.get().agentMaxSteps || 25,
@@ -262,7 +278,7 @@ async function handleAgent({ reqId, task }) {
       navigate: (url) => navigate(activeId, url),
       onStep: (s) => send('agent-step', { reqId, ...s }),
     });
-  } catch (e) { send('agent-step', { reqId, type: 'error', message: e.message }); }
+  } catch (e) { admin.errors.add('agent', e.message); send('agent-step', { reqId, type: 'error', message: e.message }); }
   finally { running.delete(reqId); }
 }
 
@@ -300,7 +316,7 @@ async function disconnectGoogle() {
 // ---------- search suggestions for the address bar ----------
 async function searchSuggestions(q) {
   q = q.trim();
-  if (!q || /^[a-z]+:\/\//i.test(q)) return [];
+  if (!q || /^[a-z]+:\/\//i.test(q) || settings.get().featSuggest === false) return [];
   const engine = settings.get().searchEngine;
   try {
     const ctrl = new AbortController();
@@ -315,8 +331,25 @@ async function searchSuggestions(q) {
   } catch { return []; }
 }
 
+function pingOnline() { online.ping(settings).catch((e) => admin.errors.add('online', e.message)); }
+
+// ---------- admin info ----------
+function adminInfo() {
+  const size = (n) => { try { return fs.statSync(dataFile(n)).size; } catch { return 0; } };
+  const mem = process.memoryUsage();
+  return {
+    version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node,
+    platform: process.platform, arch: process.arch, os: require('os').release(), packaged: app.isPackaged,
+    dataFolder: app.getPath('userData'), uptime: Math.round(process.uptime()), memoryMB: Math.round(mem.rss / 1048576),
+    tabsOpen: tabs.size, history: history.list().length, memories: memories.list().length,
+    dataBytes: ['settings.json', 'history.json', 'memories.json', 'session.json', 'stats.json', 'errors.log'].reduce((a, n) => a + size(n), 0),
+    provider: settings.get().provider,
+  };
+}
+
 // ---------- IPC from the browser chrome ----------
 function registerIpc() {
+  const guard = (fn) => (...a) => { if (!admin.lock.isUnlocked()) throw new Error('Locked'); return fn(...a); };
   ipcMain.on('layout', (_e, b) => { contentBounds = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) }; layout(); });
   ipcMain.on('overlay', (_e, open) => { overlayOpen = !!open; layout(); });
   ipcMain.on('tab:new', (_e, url) => createTab(url || NEWTAB));
@@ -328,7 +361,21 @@ function registerIpc() {
   ipcMain.on('agent', (_e, req) => handleAgent(req));
   ipcMain.on('stop', (_e, reqId) => running.get(reqId)?.abort());
   ipcMain.handle('settings:get', () => settings.getPublic());
-  ipcMain.handle('settings:set', (_e, patch) => { const r = settings.update(patch); applyTheme(); return r; });
+  ipcMain.handle('settings:set', async (_e, patch) => {
+    const before = settings.get().shareUsage;
+    delete patch.installId; delete patch.installRegistered;
+    let r = settings.update(patch); applyTheme();
+    if ('shareUsage' in patch && !!patch.shareUsage !== !!before) {
+      if (patch.shareUsage) pingOnline();
+      else { await online.optOut(settings); r = settings.getPublic(); }
+    }
+    return r;
+  });
+  ipcMain.handle('online:enabled', () => online.enabled());
+  ipcMain.handle('online:signIn', guard(async (_e, email, password) => online.signIn(email, password)));
+  ipcMain.handle('online:signOut', guard(() => online.signOut()));
+  ipcMain.handle('online:state', guard(() => ({ enabled: online.enabled(), signedIn: online.signedIn() })));
+  ipcMain.handle('online:dashboard', guard(() => online.dashboard()));
   ipcMain.handle('models', (_e, provider) => listModels(provider));
   ipcMain.handle('memories:list', () => memories.list());
   ipcMain.handle('memories:remove', (_e, id) => memories.remove(id));
@@ -343,7 +390,22 @@ function registerIpc() {
   });
   ipcMain.handle('history:clear', () => history.clear());
   ipcMain.handle('update:check', () => updater.check());
-  ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)));
+  ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)).catch((e) => { admin.errors.add('update', e.message); throw e; }));
+  // ---- admin panel (locked with a PIN; everything stays on this computer) ----
+  ipcMain.handle('admin:state', () => ({ hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() }));
+  ipcMain.handle('admin:setPin', (_e, pin, oldPin) => admin.lock.setPin(pin, oldPin));
+  ipcMain.handle('admin:unlock', (_e, pin) => admin.lock.unlock(pin));
+  ipcMain.handle('admin:lock', () => admin.lock.lock());
+  ipcMain.handle('admin:forget', () => admin.lock.forget());
+  ipcMain.handle('admin:info', guard(() => adminInfo()));
+  ipcMain.handle('admin:errors', guard(() => admin.errors.list()));
+  ipcMain.handle('admin:clearErrors', guard(() => admin.errors.clear()));
+  ipcMain.handle('admin:stats', guard(() => admin.stats.summary()));
+  ipcMain.handle('admin:resetStats', guard(() => admin.stats.reset()));
+  ipcMain.handle('admin:openData', guard(() => shell.openPath(app.getPath('userData'))));
+  ipcMain.handle('admin:restart', guard(() => { admin.stats.flush(); app.relaunch(); app.exit(0); }));
+  ipcMain.handle('admin:reinstall', guard(() => updater.install((p) => send('update-progress', p))));
+  ipcMain.handle('admin:testError', guard(() => { admin.errors.add('test', 'Test error from the admin panel'); return true; }));
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('wallpaper:pick', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choose wallpapers', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures and videos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'avif', 'mp4', 'webm', 'mov'] }] });
@@ -359,6 +421,7 @@ function registerIpc() {
     if (r.canceled || !r.filePath) return false;
     const s = settings.get();
     delete s.openaiKey; delete s.anthropicKey; delete s.geminiKey;   // never export keys
+    delete s.installId; delete s.installRegistered; delete s.shareUsage;
     fs.writeFileSync(r.filePath, JSON.stringify(s, null, 2));
     return true;
   });
@@ -367,11 +430,12 @@ function registerIpc() {
     if (r.canceled || !r.filePaths[0]) return null;
     const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
     delete data.openaiKey; delete data.anthropicKey; delete data.geminiKey;
+    delete data.installId; delete data.installRegistered; delete data.shareUsage;
     const out = settings.update(data); applyTheme(); return out;
   });
   ipcMain.handle('settings:reset', () => {
     const keep = settings.get();
-    const fresh = { provider: keep.provider, openaiKey: keep.openaiKey, anthropicKey: keep.anthropicKey, geminiKey: keep.geminiKey, geminiModel: keep.geminiModel, openaiModel: keep.openaiModel, anthropicModel: keep.anthropicModel, ollamaModel: keep.ollamaModel };
+    const fresh = { provider: keep.provider, openaiKey: keep.openaiKey, anthropicKey: keep.anthropicKey, geminiKey: keep.geminiKey, shareUsage: keep.shareUsage, installId: keep.installId, installRegistered: keep.installRegistered, onboarded: keep.onboarded, geminiModel: keep.geminiModel, openaiModel: keep.openaiModel, anthropicModel: keep.anthropicModel, ollamaModel: keep.ollamaModel };
     require('fs').writeFileSync(dataFile('settings.json'), JSON.stringify(fresh, null, 2));
     applyTheme();
     return settings.getPublic();
@@ -404,6 +468,8 @@ function createWindow() {
   ui = win.webContents;
   ui.loadFile(path.join(__dirname, 'ui', 'index.html'));
   ui.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
+  ui.on('console-message', (e) => { if (e.level === 'error') admin.errors.add('browser', e.message, `${e.sourceId || ''}:${e.lineNumber || ''}`); });
+  ui.on('render-process-gone', (_e, d) => { admin.errors.add('browser', `The browser window stopped working (${d.reason})`); if (d.reason !== 'clean-exit') ui.reload(); });
   ui.once('did-finish-load', () => {
     send('platform', process.platform);
     uiReady = true;
@@ -412,7 +478,10 @@ function createWindow() {
     if (pendingUrls.length) pendingUrls.splice(0).forEach((u) => createTab(u));
     else if (!saved.length) createTab();
     // look for updates shortly after start, then every 6 hours
-    const look = () => updater.check().then((r) => { if (r.available) send('update-available', r); }).catch(() => {});
+    admin.stats.count('appOpens');
+    setTimeout(pingOnline, 8000);
+    setInterval(pingOnline, 6 * 60 * 60 * 1000);
+    const look = () => settings.get().autoUpdate === false ? null : updater.check().then((r) => { if (r.available) send('update-available', r); }).catch((e) => admin.errors.add('update', e.message));
     setTimeout(look, 5000);
     setInterval(look, 6 * 60 * 60 * 1000);
   });
@@ -468,6 +537,7 @@ app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
+app.on('before-quit', () => admin.stats.flush());
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // Developer self-test (only runs when ATLAS_TEST is set).
