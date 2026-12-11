@@ -227,13 +227,17 @@ M.onAgentStep((s) => {
 
 // ---------- new tab page ----------
 function refreshNewTab() { if (activeTab()?.url === NEWTAB) resetNewTab(); }
+// "https://www.youtube.com/watch?v=abc" -> "youtube.com/watch?v=abc"
+function prettyUrl(u) {
+  return u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+}
 async function resetNewTab() {
   $('nt-input').value = '';
   $('nt-answer').classList.add('hidden');
   $('nt-answer').innerHTML = '';
   const recent = settings.showRecent === false ? [] : await M.historySearch('');
   $('nt-recent').innerHTML = recent.length ? '<div class="recent-title">Recently visited</div>' + recent.map((h) =>
-    `<a class="recent" href="#" data-url="${escapeHtml(h.url)}"><span>${escapeHtml(h.title || h.url)}</span><small>${escapeHtml(new URL(h.url).hostname)}</small></a>`).join('') : '';
+    `<a class="recent" href="#" data-url="${escapeHtml(h.url)}" title="${escapeHtml(h.url)}"><img class="rfav" src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(new URL(h.url).hostname)}" alt=""><span>${escapeHtml(h.title || h.url)}</span><small>${escapeHtml(prettyUrl(h.url))}</small></a>`).join('') : '';
   $('nt-recent').querySelectorAll('[data-url]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); M.navigate(a.dataset.url); }));
   setTimeout(() => $('nt-input').focus(), 30);
 }
