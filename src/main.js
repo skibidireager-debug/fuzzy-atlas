@@ -1,7 +1,9 @@
 // Fuzzy Atlas: main process. Owns the window, the tabs (web pages) and the AI calls.
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, dialog } = require('electron');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
 const path = require('path');
-const { settings, memories, history } = require('./store');
+const { settings, memories, history, session, file: dataFile } = require('./store');
 const { chatStream, listModels } = require('./ai');
 const { runAgent } = require('./agent');
 const updater = require('./updater');
@@ -37,7 +39,12 @@ function tabInfo(t) {
   return { id: t.id, url: t.url, title: t.title || (t.url === NEWTAB ? 'New Tab' : t.url), favicon: t.favicon, loading: t.loading,
     canGoBack: !!t.view?.webContents.navigationHistory.canGoBack(), canGoForward: !!t.view?.webContents.navigationHistory.canGoForward() };
 }
-function pushTabs() { send('tabs', { tabs: [...tabs.values()].map(tabInfo), activeId }); }
+let saveTimer = null;
+function pushTabs() {
+  send('tabs', { tabs: [...tabs.values()].map(tabInfo), activeId });
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => session.save([...tabs.values()].map((t) => t.url).filter((u) => /^https?:/.test(u))), 1000);
+}
 
 function layout() {
   for (const t of tabs.values()) {
@@ -169,6 +176,7 @@ function doCommand(cmd) {
     case 'close-tab': closeTab(activeId); break;
     case 'reload': wc?.reload(); break;
     case 'fullscreen': toggleFullscreen(); break;
+    case 'home': navigate(activeId, NEWTAB); break;
     case 'back': wc?.navigationHistory.goBack(); break;
     case 'forward': wc?.navigationHistory.goForward(); break;
     default: send(cmd);
@@ -222,7 +230,7 @@ async function handleChat({ reqId, messages, includePage, pageOverride }) {
     const page = includePage ? (pageOverride || await readPage(activeWC())) : null;
     const lastUser = messages[messages.length - 1]?.content || '';
     const mems = settings.get().memoriesEnabled ? memories.relevant(lastUser) : [];
-    let system = `You are the AI assistant built into Fuzzy Atlas, a web browser. Be helpful, clear and concise. Use Markdown. Today is ${new Date().toDateString()}.`;
+    let system = `You are ${settings.get().aiName || 'Fuzzy Atlas'}, the AI assistant built into the Fuzzy Atlas web browser. Be helpful, clear and concise. Use Markdown. Today is ${new Date().toDateString()}.`;
     const custom = (settings.get().customInstructions || '').trim();
     if (custom) system += `\n\nThe user's personal instructions for you (follow them):\n${custom}`;
     if (page) {
@@ -306,6 +314,14 @@ function registerIpc() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)));
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('wallpaper:pick', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a wallpaper', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const src = r.filePaths[0];
+    const dest = dataFile('wallpaper-' + Date.now() + path.extname(src).toLowerCase());
+    fs.copyFileSync(src, dest);
+    return pathToFileURL(dest).href;
+  });
   ipcMain.handle('browser:isDefault', () => isDefaultBrowser());
   ipcMain.handle('browser:makeDefault', () => makeDefaultBrowser());
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
@@ -334,8 +350,10 @@ function createWindow() {
   ui.once('did-finish-load', () => {
     send('platform', process.platform);
     uiReady = true;
+    const saved = settings.get().startup === 'restore' ? session.get().tabs : [];
+    if (saved.length) saved.forEach((u, i) => createTab(u, i === saved.length - 1 && !pendingUrls.length));
     if (pendingUrls.length) pendingUrls.splice(0).forEach((u) => createTab(u));
-    else createTab();
+    else if (!saved.length) createTab();
     // look for updates shortly after start, then every 6 hours
     const look = () => updater.check().then((r) => { if (r.available) send('update-available', r); }).catch(() => {});
     setTimeout(look, 5000);

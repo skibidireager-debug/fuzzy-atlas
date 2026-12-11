@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('fuzzy', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   version: () => ipcRenderer.invoke('app:version'),
+  pickWallpaper: () => ipcRenderer.invoke('wallpaper:pick'),
   isDefaultBrowser: () => ipcRenderer.invoke('browser:isDefault'),
   makeDefaultBrowser: () => ipcRenderer.invoke('browser:makeDefault'),
   openExternal: (url) => ipcRenderer.send('open-external', url),

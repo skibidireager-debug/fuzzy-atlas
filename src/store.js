@@ -36,7 +36,12 @@ const DEFAULT_SETTINGS = {
   showClock: true,
   bgAnimated: true,
   showLogo: true,
-  hideBarsInFullscreen: false,     // videos always fill the screen; this is for the window itself
+  hideBarsInFullscreen: false,
+  aiName: 'Fuzzy Atlas',
+  clock24h: false,
+  showHomeButton: true,
+  startup: 'newtab',               // 'newtab' | 'restore'
+  customCss: '',     // videos always fill the screen; this is for the window itself
   greeting: 'What can I help with?',
   background: 'aurora',            // 'none' | preset name | image URL
   quickLinks: [
@@ -162,4 +167,10 @@ const history = {
   clear() { writeJson('history.json', []); },
 };
 
-module.exports = { settings, memories, history };
+// Open tabs, so "Continue where I left off" can reopen them.
+const session = {
+  get() { return readJson('session.json', { tabs: [] }); },
+  save(tabs) { writeJson('session.json', { tabs }); },
+};
+
+module.exports = { settings, memories, history, session, file };

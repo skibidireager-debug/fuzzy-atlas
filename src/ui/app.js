@@ -429,6 +429,7 @@ function applyLook(s) {
   root.dataset.theme = s.theme || 'system';
   root.style.setProperty('--brand1', s.accent || '#3b82f6');
   root.style.setProperty('--sidebar', (s.sidebarWidth || 400) + 'px');
+  clock24 = !!s.clock24h;
   const fam = s.fontFamily || 'caveat';
   root.dataset.font = fam;
   root.style.fontSize = Math.round((s.fontSize || 14) * (FONT_SCALE[fam] || 1)) + 'px';
@@ -445,17 +446,21 @@ function applyLook(s) {
   document.body.classList.toggle('compact', !!s.compactTabs);
   const bg = s.background || 'none';
   const nt = $('newtab');
-  if (/^https?:\/\//.test(bg)) nt.style.background = `center / cover no-repeat url("${bg.replace(/"/g, '%22')}")`;
+  if (/^(https?|file):\/\//.test(bg)) nt.style.background = `center / cover no-repeat url("${bg.replace(/"/g, '%22')}")`;
   else nt.style.background = BACKGROUNDS[bg] && bg !== 'none' ? BACKGROUNDS[bg] : '';
-  nt.classList.toggle('on-image', /^https?:\/\//.test(bg) || DARK_BGS.includes(bg));
+  nt.classList.toggle('on-image', /^(https?|file):\/\//.test(bg) || DARK_BGS.includes(bg));
   $('nt-greeting').textContent = s.greeting || 'What can I help with?';
   renderQuickLinks(s.quickLinks || []);
+  $('ai-name').textContent = s.aiName || 'Fuzzy Atlas';
+  $('home').classList.toggle('hidden', s.showHomeButton === false);
+  $('custom-css').textContent = s.customCss || '';
   setTimeout(sendLayout, 30);
 }
 
+let clock24 = false;
 function tickClock() {
   const d = new Date();
-  $('nt-clock').querySelector('.time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('nt-clock').querySelector('.time').textContent = d.toLocaleTimeString([], { hour: clock24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !clock24 });
   $('nt-clock').querySelector('.date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 }
 setInterval(tickClock, 15000);
@@ -472,11 +477,34 @@ $('peek-strip').onmouseenter = () => { document.body.classList.add('peek'); setT
 $('topbar').onmouseleave = () => { if (document.body.classList.contains('peek')) { document.body.classList.remove('peek'); setTimeout(sendLayout, 10); } };
 
 function renderQuickLinks(links) {
-  $('nt-links').innerHTML = links.map((l, i) => {
+  const tiles = links.map((l, i) => {
     let host = ''; try { host = new URL(l.url).hostname; } catch {}
-    return `<a href="#" class="qlink" data-i="${i}"><span class="qicon"><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}" alt=""></span><span>${escapeHtml(l.title)}</span></a>`;
-  }).join('');
-  $('nt-links').querySelectorAll('.qlink').forEach((a) => (a.onclick = (e) => { e.preventDefault(); M.navigate(links[a.dataset.i].url); }));
+    return `<a href="#" class="qlink" data-i="${i}" title="${escapeHtml(l.url)}"><span class="qicon"><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}" alt=""></span><span>${escapeHtml(l.title)}</span><button class="qdel" data-del="${i}" title="Remove">×</button></a>`;
+  });
+  tiles.push(`<a href="#" class="qlink qadd" title="Add a shortcut"><span class="qicon">＋</span><span>Add</span></a>`);
+  $('nt-links').innerHTML = tiles.join('') + `<form id="qform" class="qform hidden"><input id="q-name" placeholder="Name" /><input id="q-url" placeholder="Web address, e.g. roblox.com" /><button class="small" type="submit">Add</button><button class="small" type="button" id="q-cancel">Cancel</button></form>`;
+  $('nt-links').querySelectorAll('.qlink:not(.qadd)').forEach((a) => (a.onclick = (e) => {
+    e.preventDefault();
+    if (e.target.dataset.del !== undefined) return removeQuickLink(Number(e.target.dataset.del));
+    M.navigate(links[a.dataset.i].url);
+  }));
+  $('nt-links').querySelector('.qadd').onclick = (e) => { e.preventDefault(); $('qform').classList.remove('hidden'); $('q-name').focus(); };
+  $('q-cancel').onclick = () => $('qform').classList.add('hidden');
+  $('qform').onsubmit = async (e) => {
+    e.preventDefault();
+    let url = $('q-url').value.trim();
+    if (!url) return;
+    if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+    const title = $('q-name').value.trim() || url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+    settings = await M.setSettings({ quickLinks: [...(settings.quickLinks || []), { title, url }] });
+    applyLook(settings);
+  };
+}
+async function removeQuickLink(i) {
+  const list = [...(settings.quickLinks || [])];
+  list.splice(i, 1);
+  settings = await M.setSettings({ quickLinks: list });
+  applyLook(settings);
 }
 
 // ---------- updates ----------
@@ -601,6 +629,11 @@ function lookFromForm() {
     bgAnimated: $('s-bganim').checked,
     showLogo: $('s-logo').checked,
     hideBarsInFullscreen: $('s-fshide').checked,
+    aiName: $('s-ainame').value.trim() || 'Fuzzy Atlas',
+    clock24h: $('s-24h').checked,
+    showHomeButton: $('s-home').checked,
+    startup: $('s-startup').value,
+    customCss: $('s-css').value,
   };
 }
 function previewLook() {
@@ -612,7 +645,7 @@ function previewLook() {
   document.querySelectorAll('#bg-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.bg === l.background));
   applyLook({ ...settings, ...l });
 }
-['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent'].forEach((id) => $(id).addEventListener('input', previewLook));
+['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-css', 's-fshide'].forEach((id) => $(id).addEventListener('input', previewLook));
 
 async function openSettings() {
   settings = await M.getSettings();
@@ -634,8 +667,8 @@ async function openSettings() {
   $('s-font').value = settings.fontSize;
   $('s-compact').checked = settings.compactTabs;
   $('s-greeting').value = settings.greeting;
-  draftBg = /^https?:/.test(settings.background) ? 'none' : settings.background;
-  $('s-bg-url').value = /^https?:/.test(settings.background) ? settings.background : '';
+  draftBg = /^(https?|file):/.test(settings.background) ? 'none' : settings.background;
+  $('s-bg-url').value = /^(https?|file):/.test(settings.background) ? settings.background : '';
   $('s-links').value = (settings.quickLinks || []).map((l) => `${l.title} | ${l.url}`).join('\n');
   $('s-recent').checked = settings.showRecent;
   $('s-font-family').value = settings.fontFamily;
@@ -647,6 +680,11 @@ async function openSettings() {
   $('s-bganim').checked = settings.bgAnimated;
   $('s-logo').checked = settings.showLogo;
   $('s-fshide').checked = !!settings.hideBarsInFullscreen;
+  $('s-ainame').value = settings.aiName || 'Fuzzy Atlas';
+  $('s-24h').checked = !!settings.clock24h;
+  $('s-home').checked = settings.showHomeButton !== false;
+  $('s-startup').value = settings.startup || 'newtab';
+  $('s-css').value = settings.customCss || '';
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
   refreshDefaultStatus();
@@ -667,6 +705,12 @@ async function renderMemories() {
 }
 
 $('settings-btn').onclick = openSettings;
+$('home').onclick = () => M.command('home');
+$('pick-wallpaper').onclick = async (e) => {
+  e.preventDefault();
+  const url = await M.pickWallpaper();
+  if (url) { $('s-bg-url').value = url; previewLook(); }
+};
 $('modal-close').onclick = closeSettings;
 $('s-cancel').onclick = closeSettings;
 $('modal').onclick = (e) => { if (e.target === $('modal')) closeSettings(); };

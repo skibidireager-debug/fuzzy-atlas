@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
   <title>Fuzzy Atlas</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -17,6 +17,7 @@
     <div id="navbar">
       <button id="back" class="icon-btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
       <button id="forward" class="icon-btn" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+      <button id="home" class="icon-btn" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
       <button id="reload" class="icon-btn" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
       <form id="address-form">
         <input id="address" spellcheck="false" autocomplete="off" placeholder="Search or type a web address" />
@@ -57,7 +58,7 @@
 
     <aside id="sidebar" class="hidden">
       <div class="sb-head">
-        <div class="sb-title"><span class="logo-dot"></span> <span>Fuzzy Atlas</span> <span id="provider-badge" class="badge"></span></div>
+        <div class="sb-title"><span class="logo-dot"></span> <span id="ai-name">Fuzzy Atlas</span> <span id="provider-badge" class="badge"></span></div>
         <div>
           <button id="sb-newchat" class="icon-btn" title="New chat"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
           <button id="sb-close" class="icon-btn" title="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -95,6 +96,7 @@
         <button class="mtab" data-sec="sec-look">Look</button>
         <button class="mtab" data-sec="sec-newtab">New tab</button>
         <button class="mtab" data-sec="sec-privacy">Browsing &amp; privacy</button>
+        <button class="mtab" data-sec="sec-extras">Extras</button>
       </nav>
       <div class="modal-body">
         <section id="sec-ai" class="sec">
@@ -150,6 +152,7 @@
           </div>
           <p id="s-status" class="hint"></p>
 
+          <label class="row">Your AI's name <input id="s-ainame" placeholder="Fuzzy Atlas" /></label>
           <h3>AI personality</h3>
           <textarea id="s-instructions" rows="3" placeholder="Optional. For example: Answer in short bullet points. Talk casually. Reply in Spanish."></textarea>
           <label class="row">Agent step limit <input id="s-steps" type="number" min="1" max="100" /></label>
@@ -203,12 +206,14 @@
         <section id="sec-newtab" class="sec hidden">
           <label class="row">Greeting <input id="s-greeting" /></label>
           <div class="row">Background <div id="bg-swatches" class="swatches"></div></div>
+          <div class="row"><button class="small" id="pick-wallpaper">Choose a picture from my computer…</button></div>
           <label class="row">Or a picture link <input id="s-bg-url" placeholder="https://… (an image address)" /></label>
           <h3>Shortcuts</h3>
           <p class="hint">One per line, as: Name | web address</p>
           <textarea id="s-links" rows="5" placeholder="YouTube | https://www.youtube.com"></textarea>
           <label class="row check"><input type="checkbox" id="s-recent" /> Show recently visited pages</label>
           <label class="row check"><input type="checkbox" id="s-clock" /> Show a clock and date</label>
+          <label class="row check"><input type="checkbox" id="s-24h" /> 24-hour clock</label>
           <label class="row check"><input type="checkbox" id="s-bganim" /> Gently moving background</label>
           <label class="row check"><input type="checkbox" id="s-logo" /> Show the Fuzzy Atlas globe</label>
         </section>
@@ -236,11 +241,21 @@
           <p class="hint">You have Fuzzy Atlas <b id="app-version"></b>. It checks for new versions by itself.</p>
           <button class="small" id="check-update">Check for updates</button> <span id="update-status" class="hint"></span>
         </section>
+        <section id="sec-extras" class="sec hidden">
+          <label class="row">When Fuzzy Atlas opens
+            <select id="s-startup"><option value="newtab">Show a new tab</option><option value="restore">Reopen the tabs I had open</option></select>
+          </label>
+          <label class="row check"><input type="checkbox" id="s-home" /> Show the Home button</label>
+          <h3>Custom style (advanced)</h3>
+          <p class="hint">Paste CSS here to restyle anything in the browser. Example: <code>.tab { border-radius: 0 }</code></p>
+          <textarea id="s-css" rows="5" spellcheck="false" placeholder="/* your CSS */"></textarea>
+        </section>
       </div>
       <div class="modal-foot"><button id="s-cancel" class="small">Cancel</button><button id="s-save" class="primary">Save</button></div>
     </div>
   </div>
 
+  <style id="custom-css"></style>
   <script src="markdown.js"></script>
   <script src="app.js"></script>
 </body>
