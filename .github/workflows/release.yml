@@ -4,7 +4,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [package.json]
+    paths: [package.json, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
@@ -51,7 +51,9 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           ditto -c -k --keepParent "$APP" "dist/Fuzzy-Atlas-$VERSION-${{ matrix.label }}.zip"
       - uses: actions/upload-artifact@v4
-        with: { name: mac-${{ matrix.arch }}, path: 'dist/*.zip' }
+        with:
+          name: mac-${{ matrix.arch }}
+          path: dist/*.zip
 
   windows:
     needs: check
