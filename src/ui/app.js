@@ -34,7 +34,7 @@ M.onTabs((s) => {
   renderTabs();
   const t = activeTab();
   if (!t) return;
-  if (document.activeElement !== $('address')) $('address').value = t.url === NEWTAB ? '' : t.url;
+  if (document.activeElement !== $('address')) $('address').value = displayUrl(t.url);
   $('back').disabled = !t.canGoBack;
   $('forward').disabled = !t.canGoForward;
   const isNew = t.url === NEWTAB;
@@ -183,7 +183,13 @@ $('address-form').onsubmit = (e) => {
   M.navigate(addr.value);
   addr.blur();
 };
-addr.onfocus = () => setTimeout(() => addr.select(), 0);
+addr.onfocus = () => { const t = activeTab(); if (t && t.url !== NEWTAB) addr.value = t.url; setTimeout(() => addr.select(), 0); };
+addr.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== addr && !omni.open) { const t = activeTab(); if (t) addr.value = displayUrl(t.url); } }, 150));
+function displayUrl(u) {
+  if (!u || u === NEWTAB) return '';
+  if (settings.addressDomainOnly) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch {} }
+  return u;
+}
 
 M.onEvent('focus-address', () => { const t = activeTab(); if (t?.url === NEWTAB) $('nt-input').focus(); else { $('address').focus(); } });
 M.onEvent('toggle-sidebar', () => toggleSidebar());
@@ -344,7 +350,8 @@ async function resetNewTab() {
   $('nt-input').value = '';
   $('nt-answer').classList.add('hidden');
   $('nt-answer').innerHTML = '';
-  const recent = settings.showRecent === false ? [] : await M.historySearch('');
+  const recent = settings.showRecent === false ? [] : await M.historySearch('', settings.recentCount || 6);
+  applyWallpaper(settings, true);
   $('nt-recent').innerHTML = recent.length ? '<div class="recent-title">Recently visited</div>' + recent.map((h) =>
     `<a class="recent" href="#" data-url="${escapeHtml(h.url)}" title="${escapeHtml(h.url)}"><img class="rfav" src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(new URL(h.url).hostname)}" alt=""><span>${escapeHtml(h.title || h.url)}</span><small>${escapeHtml(prettyUrl(h.url))}</small></a>`).join('') : '';
   $('nt-recent').querySelectorAll('[data-url]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); M.navigate(a.dataset.url); }));
@@ -444,11 +451,19 @@ function applyLook(s) {
   tickClock();
   document.querySelector('main').classList.toggle('left', s.sidebarSide === 'left');
   document.body.classList.toggle('compact', !!s.compactTabs);
-  const bg = s.background || 'none';
-  const nt = $('newtab');
-  if (/^(https?|file):\/\//.test(bg)) nt.style.background = `center / cover no-repeat url("${bg.replace(/"/g, '%22')}")`;
-  else nt.style.background = BACKGROUNDS[bg] && bg !== 'none' ? BACKGROUNDS[bg] : '';
-  nt.classList.toggle('on-image', /^(https?|file):\/\//.test(bg) || DARK_BGS.includes(bg));
+  applyWallpaper(s, false);
+  // top bar colour
+  if (s.toolbarColor) { root.style.setProperty('--toolbar-color', s.toolbarColor); root.dataset.toolbar = 'custom'; }
+  // new tab layout
+  root.style.setProperty('--tile', (s.tileSize || 44) + 'px');
+  root.dataset.tileshape = s.tileShape || 'circle';
+  $('nt-greeting').classList.toggle('hidden', s.showGreeting === false);
+  $('nt-form').classList.toggle('hidden', s.showSearchBox === false);
+  // chat
+  $('messages').dataset.style = s.chatStyle || 'bubbles';
+  root.style.setProperty('--avatar', JSON.stringify(s.aiAvatar || ''));
+  document.body.classList.toggle('has-avatar', !!s.aiAvatar);
+  sparklesOn = !!s.sparkles;
   $('nt-greeting').textContent = s.greeting || 'What can I help with?';
   renderQuickLinks(s.quickLinks || []);
   $('ai-name').textContent = s.aiName || 'Fuzzy Atlas';
@@ -456,6 +471,60 @@ function applyLook(s) {
   $('custom-css').textContent = s.customCss || '';
   setTimeout(sendLayout, 30);
 }
+
+// ---------- wallpaper ----------
+const isMedia = (u) => /^(https?|file):\/\//.test(u || '');
+const isVideo = (u) => /\.(mp4|webm|mov)(\?|$)/i.test(u || '');
+let wallCurrent = null;
+function pickWallpaper(s, fresh) {
+  const list = (s.wallpapers || []).filter(Boolean);
+  if (s.wallRotate === 'daily' && list.length) return list[Math.floor(Date.now() / 86400000) % list.length];
+  if (s.wallRotate === 'newtab' && list.length) {
+    if (!fresh && wallCurrent) return wallCurrent;
+    const others = list.filter((u) => u !== wallCurrent);
+    return (others.length ? others : list)[Math.floor(Math.random() * (others.length || list.length))];
+  }
+  return s.background || 'none';
+}
+function applyWallpaper(s, fresh) {
+  const bg = pickWallpaper(s, fresh);
+  const nt = $('newtab');
+  const wall = $('wall');
+  const media = isMedia(bg);
+  if (bg !== wallCurrent || !wall.dataset.ready) {
+    wallCurrent = bg;
+    wall.dataset.ready = '1';
+    const safe = String(bg).replace(/"/g, '%22');
+    wall.innerHTML = !media ? '' : isVideo(bg)
+      ? `<video src="${safe}" autoplay muted loop playsinline></video>`
+      : `<img src="${safe}" alt="">`;
+  }
+  nt.style.background = !media && BACKGROUNDS[bg] && bg !== 'none' ? BACKGROUNDS[bg] : '';
+  if (media) nt.style.background = 'transparent';
+  nt.classList.toggle('on-image', media || DARK_BGS.includes(bg));
+  document.documentElement.style.setProperty('--wall-blur', (s.wallBlur || 0) + 'px');
+  document.documentElement.style.setProperty('--wall-dim', String((s.wallDim || 0) / 100));
+  const everywhere = !!s.wallEverywhere && media;
+  document.body.classList.toggle('wall-everywhere', everywhere);
+  // where the wallpaper layer lives: inside the new tab page, or behind the whole window
+  const home = everywhere ? document.body : nt;
+  if (wall.parentElement !== home) home.prepend(wall);
+}
+
+// ---------- click sparkles ----------
+let sparklesOn = false;
+document.addEventListener('pointerdown', (e) => {
+  if (!sparklesOn) return;
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('i');
+    p.className = 'spark';
+    const a = (Math.PI * 2 * i) / 8, d = 18 + Math.random() * 16;
+    p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
+    p.style.setProperty('--dx', Math.cos(a) * d + 'px'); p.style.setProperty('--dy', Math.sin(a) * d + 'px');
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 600);
+  }
+}, true);
 
 let clock24 = false;
 function tickClock() {
@@ -634,6 +703,21 @@ function lookFromForm() {
     showHomeButton: $('s-home').checked,
     startup: $('s-startup').value,
     customCss: $('s-css').value,
+    wallRotate: $('s-wallrotate').value,
+    wallBlur: Number($('s-wallblur').value),
+    wallDim: Number($('s-walldim').value),
+    wallEverywhere: $('s-walleverywhere').checked,
+    wallpapers: draftWalls,
+    toolbarColor: draftToolbarColor,
+    tileShape: $('s-tileshape').value,
+    tileSize: Number($('s-tilesize').value),
+    showGreeting: $('s-showgreet').checked,
+    showSearchBox: $('s-showsearch').checked,
+    recentCount: Math.max(1, Math.min(20, Number($('s-recentcount').value) || 6)),
+    chatStyle: $('s-chatstyle').value,
+    aiAvatar: $('s-avatar').value.trim(),
+    sparkles: $('s-sparkles').checked,
+    addressDomainOnly: $('s-domainonly').checked,
   };
 }
 function previewLook() {
@@ -641,11 +725,15 @@ function previewLook() {
   $('s-width-val').textContent = l.sidebarWidth + 'px';
   $('s-font-val').textContent = l.fontSize;
   $('s-radius-val').textContent = l.radius;
+  $('s-wallblur-val').textContent = l.wallBlur;
+  $('s-walldim-val').textContent = l.wallDim + '%';
+  $('s-tilesize-val').textContent = l.tileSize;
+  document.querySelectorAll('#wall-gallery .wthumb').forEach((b) => b.classList.toggle('on', b.dataset.u === l.background));
   document.querySelectorAll('#accent-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.c === l.accent));
   document.querySelectorAll('#bg-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.bg === l.background));
   applyLook({ ...settings, ...l });
 }
-['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-css', 's-fshide'].forEach((id) => $(id).addEventListener('input', previewLook));
+['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
 
 async function openSettings() {
   settings = await M.getSettings();
@@ -685,6 +773,23 @@ async function openSettings() {
   $('s-home').checked = settings.showHomeButton !== false;
   $('s-startup').value = settings.startup || 'newtab';
   $('s-css').value = settings.customCss || '';
+  draftWalls = [...(settings.wallpapers || [])];
+  draftToolbarColor = settings.toolbarColor || '';
+  $('s-toolbarcolor').value = settings.toolbarColor || '#e9e4f5';
+  $('s-wallrotate').value = settings.wallRotate || 'never';
+  $('s-wallblur').value = settings.wallBlur || 0;
+  $('s-walldim').value = settings.wallDim || 0;
+  $('s-walleverywhere').checked = !!settings.wallEverywhere;
+  $('s-tileshape').value = settings.tileShape || 'circle';
+  $('s-tilesize').value = settings.tileSize || 44;
+  $('s-showgreet').checked = settings.showGreeting !== false;
+  $('s-showsearch').checked = settings.showSearchBox !== false;
+  $('s-recentcount').value = settings.recentCount || 6;
+  $('s-chatstyle').value = settings.chatStyle || 'bubbles';
+  $('s-avatar').value = settings.aiAvatar ?? '🌐';
+  $('s-sparkles').checked = !!settings.sparkles;
+  $('s-domainonly').checked = !!settings.addressDomainOnly;
+  renderWallGallery();
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
   refreshDefaultStatus();
@@ -706,10 +811,40 @@ async function renderMemories() {
 
 $('settings-btn').onclick = openSettings;
 $('home').onclick = () => M.command('home');
+let draftWalls = [];
+let draftToolbarColor = '';
+function renderWallGallery() {
+  $('wall-gallery').innerHTML = draftWalls.length ? draftWalls.map((u) => {
+    const safe = escapeHtml(u);
+    const inner = isVideo(u) ? `<video src="${safe}" muted></video><span class="vbadge">▶</span>` : `<img src="${safe}" alt="">`;
+    return `<div class="wthumb" data-u="${safe}" title="Use this">${inner}<button class="wdel" title="Remove">×</button></div>`;
+  }).join('') : '<p class="hint">No wallpapers yet.</p>';
+  $('wall-gallery').querySelectorAll('.wthumb').forEach((t) => (t.onclick = (e) => {
+    if (e.target.classList.contains('wdel')) {
+      draftWalls = draftWalls.filter((x) => x !== t.dataset.u);
+      if ($('s-bg-url').value === t.dataset.u) $('s-bg-url').value = '';
+      renderWallGallery(); previewLook(); return;
+    }
+    $('s-bg-url').value = t.dataset.u; previewLook();
+  }));
+}
 $('pick-wallpaper').onclick = async (e) => {
   e.preventDefault();
-  const url = await M.pickWallpaper();
-  if (url) { $('s-bg-url').value = url; previewLook(); }
+  const urls = await M.pickWallpaper();
+  if (!urls?.length) return;
+  draftWalls = [...draftWalls, ...urls];
+  $('s-bg-url').value = urls[0];
+  renderWallGallery(); previewLook();
+};
+$('s-toolbarcolor').addEventListener('input', () => { draftToolbarColor = $('s-toolbarcolor').value; previewLook(); });
+$('toolbarcolor-clear').onclick = (e) => { e.preventDefault(); draftToolbarColor = ''; previewLook(); };
+$('export-setup').onclick = async (e) => { e.preventDefault(); if (await M.exportSettings()) $('export-setup').textContent = 'Saved ✓'; };
+$('import-setup').onclick = async (e) => { e.preventDefault(); const s2 = await M.importSettings(); if (s2) { settings = s2; applyLook(settings); closeSettings(); openSettings(); } };
+$('reset-setup').onclick = async (e) => {
+  e.preventDefault();
+  if ($('reset-setup').dataset.sure !== '1') { $('reset-setup').dataset.sure = '1'; $('reset-setup').textContent = 'Click again to reset'; return; }
+  settings = await M.resetSettings(); applyLook(settings); closeSettings(); openSettings();
+  $('reset-setup').dataset.sure = ''; $('reset-setup').textContent = 'Reset everything';
 };
 $('modal-close').onclick = closeSettings;
 $('s-cancel').onclick = closeSettings;

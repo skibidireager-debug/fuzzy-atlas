@@ -41,7 +41,24 @@ const DEFAULT_SETTINGS = {
   clock24h: false,
   showHomeButton: true,
   startup: 'newtab',               // 'newtab' | 'restore'
-  customCss: '',     // videos always fill the screen; this is for the window itself
+  customCss: '',
+  // wallpaper
+  wallpapers: [],                  // your own pictures/videos (file:// or https://)
+  wallRotate: 'never',             // 'never' | 'newtab' | 'daily'
+  wallBlur: 0,
+  wallDim: 0,
+  wallEverywhere: false,           // show the wallpaper behind the whole browser
+  // more look
+  toolbarColor: '',
+  tileShape: 'circle',             // 'circle' | 'rounded' | 'square'
+  tileSize: 44,
+  showGreeting: true,
+  showSearchBox: true,
+  recentCount: 6,
+  chatStyle: 'bubbles',            // 'bubbles' | 'minimal' | 'cards'
+  aiAvatar: '🌐',
+  sparkles: false,
+  addressDomainOnly: false,     // videos always fill the screen; this is for the window itself
   greeting: 'What can I help with?',
   background: 'aurora',            // 'none' | preset name | image URL
   quickLinks: [

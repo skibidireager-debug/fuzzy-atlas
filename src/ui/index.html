@@ -35,6 +35,7 @@
   <main>
     <div id="content">
       <section id="newtab" class="hidden">
+        <div id="wall"></div>
         <div class="nt-inner">
           <div id="nt-clock" class="nt-clock hidden"><div class="time"></div><div class="date"></div></div>
           <div class="nt-logo"><span class="logo-big"></span></div>
@@ -94,6 +95,7 @@
       <nav class="modal-tabs">
         <button class="mtab on" data-sec="sec-ai">AI</button>
         <button class="mtab" data-sec="sec-look">Look</button>
+        <button class="mtab" data-sec="sec-wall">Wallpaper</button>
         <button class="mtab" data-sec="sec-newtab">New tab</button>
         <button class="mtab" data-sec="sec-privacy">Browsing &amp; privacy</button>
         <button class="mtab" data-sec="sec-extras">Extras</button>
@@ -177,6 +179,7 @@
               <option value="glass">Frosted glass</option>
             </select>
           </label>
+          <div class="row">Top bar colour <input type="color" id="s-toolbarcolor" /> <button class="small" id="toolbarcolor-clear">Use style instead</button></div>
           <h3>Text</h3>
           <label class="row">Font
             <select id="s-font-family">
@@ -199,15 +202,43 @@
           <label class="row">Sidebar width <input type="range" id="s-width" min="300" max="640" step="10" /><span id="s-width-val" class="hint"></span></label>
           <label class="row check"><input type="checkbox" id="s-compact" /> Compact tabs</label>
           <label class="row check"><input type="checkbox" id="s-anim" /> Smooth animations</label>
+          <label class="row check"><input type="checkbox" id="s-sparkles" /> Sparkles when I click</label>
+          <label class="row check"><input type="checkbox" id="s-domainonly" /> Show only the website name in the address bar</label>
+          <h3>AI chat</h3>
+          <label class="row">Chat style
+            <select id="s-chatstyle"><option value="bubbles">Bubbles</option><option value="minimal">Minimal</option><option value="cards">Cards</option></select>
+          </label>
+          <label class="row">AI avatar <input id="s-avatar" maxlength="4" style="max-width:80px" /> <span class="hint">an emoji, like 🦊 🤖 ✨</span></label>
           <label class="row check"><input type="checkbox" id="s-fshide" /> Hide tabs and address bar when the window is fullscreen (move the mouse to the top to see them)</label>
           <p class="hint">Changes preview right away. Press Save to keep them.</p>
         </section>
 
+        <section id="sec-wall" class="sec hidden">
+          <h3>My wallpapers</h3>
+          <p class="hint">Pick pictures or short videos from your computer. Click one to use it.</p>
+          <div id="wall-gallery" class="wall-gallery"></div>
+          <div class="row"><button class="small" id="pick-wallpaper">＋ Add pictures or videos from my computer…</button></div>
+          <label class="row">Or a picture link <input id="s-bg-url" placeholder="https://… (an image address)" /></label>
+          <h3>Colour backgrounds</h3>
+          <div class="row"><div id="bg-swatches" class="swatches"></div></div>
+          <h3>Effects</h3>
+          <label class="row">Change wallpaper
+            <select id="s-wallrotate"><option value="never">Never</option><option value="newtab">Every new tab (shuffle my wallpapers)</option><option value="daily">Every day</option></select>
+          </label>
+          <label class="row">Blur <input type="range" id="s-wallblur" min="0" max="30" step="1" /><span id="s-wallblur-val" class="hint"></span></label>
+          <label class="row">Darken <input type="range" id="s-walldim" min="0" max="70" step="5" /><span id="s-walldim-val" class="hint"></span></label>
+          <label class="row check"><input type="checkbox" id="s-walleverywhere" /> Show the wallpaper behind the whole browser (glassy tabs and sidebar)</label>
+        </section>
+
         <section id="sec-newtab" class="sec hidden">
           <label class="row">Greeting <input id="s-greeting" /></label>
-          <div class="row">Background <div id="bg-swatches" class="swatches"></div></div>
-          <div class="row"><button class="small" id="pick-wallpaper">Choose a picture from my computer…</button></div>
-          <label class="row">Or a picture link <input id="s-bg-url" placeholder="https://… (an image address)" /></label>
+          <label class="row check"><input type="checkbox" id="s-showgreet" /> Show the greeting</label>
+          <label class="row check"><input type="checkbox" id="s-showsearch" /> Show the ask/search box</label>
+          <label class="row">Shortcut shape
+            <select id="s-tileshape"><option value="circle">Circles</option><option value="rounded">Rounded squares</option><option value="square">Squares</option></select>
+          </label>
+          <label class="row">Shortcut size <input type="range" id="s-tilesize" min="32" max="72" step="4" /><span id="s-tilesize-val" class="hint"></span></label>
+          <label class="row">Recently visited shows <input type="number" id="s-recentcount" min="1" max="20" style="max-width:80px" /> pages</label>
           <h3>Shortcuts</h3>
           <p class="hint">One per line, as: Name | web address</p>
           <textarea id="s-links" rows="5" placeholder="YouTube | https://www.youtube.com"></textarea>
@@ -246,6 +277,9 @@
             <select id="s-startup"><option value="newtab">Show a new tab</option><option value="restore">Reopen the tabs I had open</option></select>
           </label>
           <label class="row check"><input type="checkbox" id="s-home" /> Show the Home button</label>
+          <h3>My setup</h3>
+          <p class="hint">Save all your settings to a file (your API keys are never included), load one, or start fresh.</p>
+          <div class="row"><button class="small" id="export-setup">Save my setup…</button><button class="small" id="import-setup">Load a setup…</button><button class="small danger" id="reset-setup">Reset everything</button></div>
           <h3>Custom style (advanced)</h3>
           <p class="hint">Paste CSS here to restyle anything in the browser. Example: <code>.tab { border-radius: 0 }</code></p>
           <textarea id="s-css" rows="5" spellcheck="false" placeholder="/* your CSS */"></textarea>

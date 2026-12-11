@@ -302,7 +302,7 @@ function registerIpc() {
   ipcMain.handle('memories:list', () => memories.list());
   ipcMain.handle('memories:remove', (_e, id) => memories.remove(id));
   ipcMain.handle('memories:clear', () => memories.clear());
-  ipcMain.handle('history:search', (_e, q) => history.search(q));
+  ipcMain.handle('history:search', (_e, q, n) => history.search(q, n || 6));
   ipcMain.handle('omnibox:suggest', async (_e, q) => ({ history: history.suggest(q, 6), search: await searchSuggestions(q) }));
   ipcMain.handle('omnibox:snapshot', async () => {
     // picture of the current page, shown behind the suggestion list (web pages are native views and can't sit under HTML)
@@ -315,12 +315,35 @@ function registerIpc() {
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)));
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('wallpaper:pick', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Choose a wallpaper', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'] }] });
+    const r = await dialog.showOpenDialog(win, { title: 'Choose wallpapers', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures and videos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'avif', 'mp4', 'webm', 'mov'] }] });
+    if (r.canceled) return [];
+    return r.filePaths.map((src) => {
+      const dest = dataFile('wallpaper-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + path.extname(src).toLowerCase());
+      fs.copyFileSync(src, dest);
+      return pathToFileURL(dest).href;
+    });
+  });
+  ipcMain.handle('settings:export', async () => {
+    const r = await dialog.showSaveDialog(win, { title: 'Save my Fuzzy Atlas setup', defaultPath: 'fuzzy-atlas-setup.json' });
+    if (r.canceled || !r.filePath) return false;
+    const s = settings.get();
+    delete s.openaiKey; delete s.anthropicKey; delete s.geminiKey;   // never export keys
+    fs.writeFileSync(r.filePath, JSON.stringify(s, null, 2));
+    return true;
+  });
+  ipcMain.handle('settings:import', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Load a Fuzzy Atlas setup', properties: ['openFile'], filters: [{ name: 'Setup', extensions: ['json'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
-    const src = r.filePaths[0];
-    const dest = dataFile('wallpaper-' + Date.now() + path.extname(src).toLowerCase());
-    fs.copyFileSync(src, dest);
-    return pathToFileURL(dest).href;
+    const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+    delete data.openaiKey; delete data.anthropicKey; delete data.geminiKey;
+    const out = settings.update(data); applyTheme(); return out;
+  });
+  ipcMain.handle('settings:reset', () => {
+    const keep = settings.get();
+    const fresh = { provider: keep.provider, openaiKey: keep.openaiKey, anthropicKey: keep.anthropicKey, geminiKey: keep.geminiKey, geminiModel: keep.geminiModel, openaiModel: keep.openaiModel, anthropicModel: keep.anthropicModel, ollamaModel: keep.ollamaModel };
+    require('fs').writeFileSync(dataFile('settings.json'), JSON.stringify(fresh, null, 2));
+    applyTheme();
+    return settings.getPublic();
   });
   ipcMain.handle('browser:isDefault', () => isDefaultBrowser());
   ipcMain.handle('browser:makeDefault', () => makeDefaultBrowser());
