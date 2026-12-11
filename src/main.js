@@ -132,7 +132,11 @@ function handleShortcut(input) {
     toggleFullscreen();
     return true;
   }
-  if (input.key === 'Escape' && win?.isFullScreen() && !htmlFullscreen) { win.setFullScreen(false); return true; }
+  if (input.key === 'Escape' && htmlFullscreen) {
+    activeWC()?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()', true).catch(() => {});
+    return true;
+  }
+  if (input.key === 'Escape' && win?.isFullScreen()) { win.setFullScreen(false); return true; }
   const mod = process.platform === 'darwin' ? input.meta : input.control;
   if (!mod) return false;
   const k = input.key.toLowerCase();
