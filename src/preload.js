@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('fuzzy', {
   makeDefaultBrowser: () => ipcRenderer.invoke('browser:makeDefault'),
   admin: {
     state: () => ipcRenderer.invoke('admin:state'),
+    claim: (code) => ipcRenderer.invoke('admin:claim', code),
     setPin: (pin, oldPin) => ipcRenderer.invoke('admin:setPin', pin, oldPin),
     unlock: (pin) => ipcRenderer.invoke('admin:unlock', pin),
     lock: () => ipcRenderer.invoke('admin:lock'),

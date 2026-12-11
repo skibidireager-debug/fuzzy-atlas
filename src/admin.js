@@ -9,6 +9,33 @@ const file = (name) => path.join(app.getPath('userData'), name);
 const readJson = (name, fb) => { try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return fb; } };
 const writeJson = (name, d) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(file(name), JSON.stringify(d, null, 2)); };
 
+// ---------- owner check ----------
+// Only the person with the owner code can open the admin panel. package.json holds a
+// scrambled (scrypt) copy of the code, never the code itself.
+const ownerKey = require('../package.json').ownerKey || {};
+const norm = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+let ownerCache = null;
+const owner = {
+  matches(code) {
+    if (!ownerKey.salt || !ownerKey.hash || !norm(code)) return false;
+    const h = crypto.scryptSync(norm(code), ownerKey.salt, 32);
+    return crypto.timingSafeEqual(h, Buffer.from(ownerKey.hash, 'hex'));
+  },
+  is() { if (ownerCache === null) ownerCache = owner.matches(readJson('owner.json', {}).code); return ownerCache; },
+  fails: 0, waitUntil: 0,
+  claim(code) {
+    if (Date.now() < owner.waitUntil) throw new Error('Too many tries. Wait a minute.');
+    if (!owner.matches(code)) {
+      if (++owner.fails >= 5) { owner.fails = 0; owner.waitUntil = Date.now() + 60000; }
+      return false;
+    }
+    owner.fails = 0;
+    writeJson('owner.json', { code: norm(code) });
+    ownerCache = true;
+    return true;
+  },
+};
+
 // ---------- PIN lock ----------
 let unlocked = false;
 const hash = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
@@ -99,4 +126,4 @@ const stats = {
   },
 };
 
-module.exports = { lock, errors, stats };
+module.exports = { owner, lock, errors, stats };

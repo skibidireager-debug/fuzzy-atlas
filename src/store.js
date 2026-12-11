@@ -40,6 +40,14 @@ const DEFAULT_SETTINGS = {
   aiName: 'Fuzzy Atlas',
   clock24h: false,
   showHomeButton: true,
+  showRail: true,                  // pinned-sites sidebar on the left
+  railExpanded: false,             // show names next to the icons
+  pinnedSites: [
+    { title: 'YouTube', url: 'https://www.youtube.com' },
+    { title: 'Gmail', url: 'https://mail.google.com' },
+    { title: 'Google Maps', url: 'https://maps.google.com' },
+    { title: 'Wikipedia', url: 'https://www.wikipedia.org' },
+  ],
   startup: 'newtab',               // 'newtab' | 'restore'
   customCss: '',
   // wallpaper

@@ -35,6 +35,12 @@
 
   <div id="peek-strip"></div>
   <main>
+    <nav id="rail">
+      <button id="rail-toggle" class="rail-btn" title="Show names"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Pinned</span></button>
+      <div class="rail-sep"></div>
+      <div id="rail-pins"></div>
+      <button id="rail-add" class="rail-btn rail-add" title="Pin this page"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Pin this page</span></button>
+    </nav>
     <div id="content">
       <section id="newtab" class="hidden">
         <div id="wall"></div>
@@ -290,12 +296,15 @@
             <select id="s-startup"><option value="newtab">Show a new tab</option><option value="restore">Reopen the tabs I had open</option></select>
           </label>
           <label class="row check"><input type="checkbox" id="s-home" /> Show the Home button</label>
+          <label class="row check"><input type="checkbox" id="s-rail" /> Show the pinned sites sidebar</label>
           <h3>My setup</h3>
           <p class="hint">Save all your settings to a file (your API keys are never included), load one, or start fresh.</p>
           <div class="row"><button class="small" id="export-setup">Save my setup…</button><button class="small" id="import-setup">Load a setup…</button><button class="small danger" id="reset-setup">Reset everything</button></div>
+          <div id="admin-settings" class="hidden">
           <h3>Admin panel</h3>
           <p class="hint">Your private control room: app info, error log, updates, feature switches and usage stats. Locked with a PIN. Shortcut: <b class="kbd-mod"></b>+Shift+A.</p>
           <button class="small" id="open-admin">Open admin panel…</button>
+          </div>
           <h3>Custom style (advanced)</h3>
           <p class="hint">Paste CSS here to restyle anything in the browser. Example: <code>.tab { border-radius: 0 }</code></p>
           <textarea id="s-css" rows="5" spellcheck="false" placeholder="/* your CSS */"></textarea>
@@ -307,7 +316,7 @@
 
   <div id="admin" class="hidden">
     <div class="modal-card admin-card">
-      <div class="modal-head"><h2>🛡️ Admin panel</h2><div><button id="adm-lockbtn" class="small hidden">Lock</button><button id="adm-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div></div>
+      <div class="modal-head"><h2><span class="adm-badge">🛡️</span> Admin panel <small class="adm-sub">Owner only</small></h2><div><button id="adm-lockbtn" class="small hidden">Lock</button><button id="adm-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div></div>
       <div id="adm-gate" class="adm-gate">
         <div class="adm-lock">🔒</div>
         <p id="adm-gate-msg">Enter your admin PIN</p>
@@ -317,14 +326,15 @@
       </div>
       <div id="adm-main" class="hidden">
         <nav class="modal-tabs">
-          <button class="atab on" data-sec="adm-overview">Overview</button>
-          <button class="atab" data-sec="adm-errors">Error log</button>
-          <button class="atab" data-sec="adm-updates">Updates</button>
-          <button class="atab" data-sec="adm-switches">Switches</button>
-          <button class="atab" data-sec="adm-stats">Usage stats</button>
-          <button class="atab" data-sec="adm-online">Users online</button>
+          <button class="atab on" data-sec="adm-overview"><span class="ai">📊</span>Overview</button>
+          <button class="atab" data-sec="adm-errors"><span class="ai">🐞</span>Error log</button>
+          <button class="atab" data-sec="adm-updates"><span class="ai">✨</span>Updates</button>
+          <button class="atab" data-sec="adm-switches"><span class="ai">🎛️</span>Switches</button>
+          <button class="atab" data-sec="adm-stats"><span class="ai">📈</span>Usage stats</button>
+          <button class="atab" data-sec="adm-online"><span class="ai">🌍</span>Users online</button>
         </nav>
         <div class="modal-body">
+          <div id="adm-title" class="adm-title"></div>
           <section id="adm-overview" class="asec">
             <div id="adm-info" class="adm-grid"></div>
             <div class="row"><button class="small" id="adm-opendata">Open data folder</button><button class="small" id="adm-restart">Restart Fuzzy Atlas</button><button class="small" id="adm-changepin">Change PIN</button></div>

@@ -423,3 +423,109 @@ body.has-avatar .msg.assistant::before { content: var(--avatar); display: block;
 .adm-chart rect { stroke: none; }
 .adm-chart polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .admin-card { max-height: 84vh; }
+
+/* ---------- pinned sites sidebar (rail) ---------- */
+#rail { order: 0; width: 60px; flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 8px; background: var(--chrome); border-right: 1px solid var(--border); transition: width .2s ease; overflow: hidden; }
+#rail.wide { width: 200px; }
+#content { order: 1; }
+#sidebar { order: 2; }
+main.left { flex-direction: row; }
+main.left #sidebar { order: -1; }
+body.fs-page #rail { display: none !important; }
+.rail-btn, .rail-pin { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--muted); text-decoration: none; white-space: nowrap; flex: none; }
+.rail-btn svg { width: 20px; height: 20px; margin: 0 4px; flex: none; }
+.rail-btn:hover, .rail-pin:hover { background: var(--hover); color: var(--text); }
+.rail-btn span, .rp-name { opacity: 0; transition: opacity .15s; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; }
+#rail.wide .rail-btn span, #rail.wide .rp-name { opacity: 1; }
+#rail-toggle { margin-bottom: 6px; }
+#rail-pins { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 0 1 auto; scrollbar-width: none; }
+.rp-icon { position: relative; width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--bg); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.rp-icon img { width: 20px; height: 20px; position: relative; z-index: 1; }
+.rp-icon b { position: absolute; font-size: .8rem; color: var(--muted); }
+.rail-pin { color: var(--text); }
+.rail-pin:hover .rp-icon { transform: scale(1.08); }
+.rp-icon { transition: transform .15s; }
+.rail-pin.on { background: color-mix(in srgb, var(--brand1) 14%, transparent); }
+.rail-pin.on::before { content: ""; position: absolute; left: -8px; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: linear-gradient(var(--brand1), var(--brand2)); }
+.rail-x { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border-radius: 50%; border: 0; padding: 0; line-height: 15px; font-size: 12px; background: var(--text); color: var(--bg); opacity: 0; transition: opacity .15s; }
+.rail-pin:hover .rail-x { opacity: .75; }
+.rail-x:hover { opacity: 1 !important; }
+#rail:not(.wide) .rail-x { top: 0; right: 0; }
+.rail-add { border: 1.5px dashed var(--border); color: var(--muted); margin-top: 6px; }
+.rail-add:hover { border-color: var(--brand1); color: var(--brand1); background: color-mix(in srgb, var(--brand1) 8%, transparent); }
+body.wall-everywhere #rail { background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(18px) saturate(1.3); }
+
+/* ---------- admin panel, refreshed look ---------- */
+#admin { background: radial-gradient(900px 600px at 20% 10%, color-mix(in srgb, var(--brand1) 25%, transparent), transparent 60%), radial-gradient(800px 600px at 85% 90%, color-mix(in srgb, var(--brand2) 25%, transparent), transparent 60%), rgba(8,10,25,.55); backdrop-filter: blur(14px) saturate(1.2); }
+.admin-card { width: min(920px, 94vw); height: min(620px, 88vh); max-height: none; overflow: hidden; border: 1px solid color-mix(in srgb, var(--brand1) 25%, var(--border)); box-shadow: 0 30px 90px rgba(15,23,42,.45); }
+.admin-card .modal-head { background: linear-gradient(115deg, color-mix(in srgb, var(--brand1) 16%, var(--bg)), color-mix(in srgb, var(--brand2) 14%, var(--bg))); border-bottom: 1px solid var(--border); padding: 14px 18px; }
+.admin-card .modal-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.adm-badge { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 1.05rem; background: linear-gradient(135deg, var(--brand1), var(--brand2)); box-shadow: 0 6px 16px color-mix(in srgb, var(--brand2) 40%, transparent); }
+.adm-sub { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 99px; color: var(--brand2); background: color-mix(in srgb, var(--brand2) 14%, transparent); font-family: var(--sys); }
+#adm-main:not(.hidden) { flex-direction: row; }
+#adm-main .modal-tabs { flex-direction: column; width: 196px; flex: none; border-bottom: 0; border-right: 1px solid var(--border); padding: 14px 10px; gap: 4px; background: color-mix(in srgb, var(--chrome) 65%, transparent); }
+#adm-main .atab { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 12px; font-size: .98rem; }
+#adm-main .atab .ai { width: 28px; height: 28px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--hover); font-size: .9rem; transition: background .15s; }
+#adm-main .atab.on { background: linear-gradient(115deg, var(--brand1), var(--brand2)); color: #fff; box-shadow: 0 8px 20px color-mix(in srgb, var(--brand2) 35%, transparent); }
+#adm-main .atab.on .ai { background: rgba(255,255,255,.22); }
+#adm-main .modal-body { padding: 20px 24px; overflow: auto; }
+#adm-main .asec:not(.hidden) { animation: pageIn .25s ease both; }
+.adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.adm-tile { position: relative; overflow: hidden; border-radius: 14px; padding: 12px 14px 12px 17px; background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.04); transition: transform .15s, box-shadow .15s; }
+.adm-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.08); }
+.adm-tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(var(--brand1), var(--brand2)); }
+.adm-tile small { text-transform: uppercase; letter-spacing: .06em; font-size: .68rem; font-family: var(--sys); }
+.adm-tile b { font-size: 1.3rem; }
+#adm-main label.row.check { padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; margin: 6px 0; background: var(--bg); transition: border-color .15s, background .15s; }
+#adm-main label.row.check:hover { border-color: color-mix(in srgb, var(--brand1) 50%, var(--border)); background: color-mix(in srgb, var(--brand1) 5%, var(--bg)); }
+#adm-main label.row.check input { accent-color: var(--brand1); width: 17px; height: 17px; }
+.adm-err-row { border-radius: 12px; background: var(--bg); }
+.adm-bars i { background: linear-gradient(var(--brand2), var(--brand1)); }
+.adm-table tr:hover td { background: color-mix(in srgb, var(--brand1) 6%, transparent); }
+.adm-gate { flex: 1; justify-content: center; gap: 10px; }
+.adm-lock { width: 78px; height: 78px; border-radius: 26px; display: grid; place-items: center; font-size: 2rem; background: linear-gradient(135deg, var(--brand1), var(--brand2)); box-shadow: 0 14px 34px color-mix(in srgb, var(--brand2) 45%, transparent); margin-bottom: 6px; animation: adm-float 3s ease-in-out infinite; }
+@keyframes adm-float { 50% { transform: translateY(-5px); } }
+#adm-gate-msg { font-size: 1.15rem; max-width: 340px; text-align: center; margin: 0 0 4px; }
+.adm-gate input { width: 240px; height: 46px; border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+.adm-gate input.code { width: 300px; font-size: 1.05rem; letter-spacing: .1em; text-transform: uppercase; }
+.adm-gate input:focus { outline: none; border-color: var(--brand1); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand1) 20%, transparent); }
+.adm-gate #adm-go { min-width: 240px; height: 42px; border-radius: 12px; border: 0; color: #fff; background: linear-gradient(115deg, var(--brand1), var(--brand2)); box-shadow: 0 8px 20px color-mix(in srgb, var(--brand2) 30%, transparent); }
+.adm-gate #adm-go:hover { filter: brightness(1.08); }
+
+/* ---------- extra polish ---------- */
+/* rail: soft glass panel, glowing active pin, tooltips when collapsed */
+#rail { background: linear-gradient(180deg, color-mix(in srgb, var(--brand1) 7%, var(--chrome)), color-mix(in srgb, var(--brand2) 7%, var(--chrome))); border-right: 1px solid color-mix(in srgb, var(--brand1) 12%, var(--border)); padding-top: 12px; overflow: visible; z-index: 5; }
+.rail-sep { height: 1px; margin: 2px 8px 6px; background: linear-gradient(90deg, transparent, var(--border), transparent); flex: none; }
+.rp-icon { width: 30px; height: 30px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.04); }
+.rail-pin.on { background: linear-gradient(115deg, color-mix(in srgb, var(--brand1) 18%, transparent), color-mix(in srgb, var(--brand2) 14%, transparent)); }
+.rail-pin.on .rp-icon { box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand1) 55%, transparent), 0 4px 14px color-mix(in srgb, var(--brand2) 35%, transparent); }
+.rail-pin:active .rp-icon { transform: scale(.94); }
+#rail:not(.wide) .rail-pin::after, #rail:not(.wide) .rail-btn::after { content: attr(title); position: absolute; left: calc(100% + 12px); top: 50%; transform: translate(-4px, -50%); white-space: nowrap; padding: 5px 10px; border-radius: 8px; font-size: .85rem; background: var(--text); color: var(--bg); box-shadow: 0 6px 18px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; z-index: 20; }
+#rail:not(.wide) .rail-pin:hover::after, #rail:not(.wide) .rail-btn:hover::after { opacity: 1; transform: translate(0, -50%); }
+#rail-pins { overflow: visible; }
+.rail-pin { animation: pinIn .25s ease both; }
+.rail-pin:nth-child(2) { animation-delay: .03s; } .rail-pin:nth-child(3) { animation-delay: .06s; } .rail-pin:nth-child(4) { animation-delay: .09s; } .rail-pin:nth-child(5) { animation-delay: .12s; } .rail-pin:nth-child(n+6) { animation-delay: .15s; }
+@keyframes pinIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+
+/* admin: page titles, hero banner, tile icons, glass card */
+.admin-card { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(30px) saturate(1.4); }
+.admin-card .modal-head h2 { background: linear-gradient(115deg, var(--brand1), var(--brand2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.admin-card .modal-head h2 .adm-badge { color: initial; -webkit-text-fill-color: initial; }
+.admin-card .modal-head h2 .adm-sub { -webkit-text-fill-color: var(--brand2); }
+.adm-title h3 { margin: 0; font-size: 1.6rem; }
+.adm-title p { margin: 2px 0 14px; color: var(--muted); }
+.adm-hero { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-radius: 16px; color: #fff; background: linear-gradient(120deg, var(--brand1), var(--brand2) 60%, #ec4899); box-shadow: 0 12px 30px color-mix(in srgb, var(--brand2) 30%, transparent); position: relative; overflow: hidden; }
+.adm-hero::after { content: ""; position: absolute; right: -40px; top: -60px; width: 200px; height: 200px; border-radius: 50%; background: rgba(255,255,255,.12); }
+.adm-hero h3 { margin: 0; font-size: 1.5rem; }
+.adm-hero p { margin: 2px 0 0; opacity: .9; }
+.adm-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; background: rgba(255,255,255,.2); font-size: .85rem; position: relative; z-index: 1; }
+.adm-pill i { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.3); animation: adm-pulse 1.8s ease-in-out infinite; }
+@keyframes adm-pulse { 50% { box-shadow: 0 0 0 6px rgba(74,222,128,0); } }
+.at-ic { position: absolute; right: 10px; top: 10px; font-size: 1.1rem; opacity: .8; }
+.adm-tile b { padding-right: 18px; }
+#adm-main button.small { border-radius: 10px; padding: 6px 14px; }
+#adm-main button.small:not(.danger):hover { border-color: var(--brand1); color: var(--brand1); }
+.adm-title h3, .adm-hero h3 { text-transform: none; letter-spacing: normal; font-weight: 700; }
+.adm-title h3 { color: var(--text); }
+.adm-hero h3 { color: #fff; }
+.adm-tile small { padding-right: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

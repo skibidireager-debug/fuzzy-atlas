@@ -349,7 +349,8 @@ function adminInfo() {
 
 // ---------- IPC from the browser chrome ----------
 function registerIpc() {
-  const guard = (fn) => (...a) => { if (!admin.lock.isUnlocked()) throw new Error('Locked'); return fn(...a); };
+  const ownerOnly = (fn) => (...a) => { if (!admin.owner.is()) throw new Error('Owner only'); return fn(...a); };
+  const guard = (fn) => ownerOnly((...a) => { if (!admin.lock.isUnlocked()) throw new Error('Locked'); return fn(...a); });
   ipcMain.on('layout', (_e, b) => { contentBounds = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) }; layout(); });
   ipcMain.on('overlay', (_e, open) => { overlayOpen = !!open; layout(); });
   ipcMain.on('tab:new', (_e, url) => createTab(url || NEWTAB));
@@ -392,11 +393,12 @@ function registerIpc() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)).catch((e) => { admin.errors.add('update', e.message); throw e; }));
   // ---- admin panel (locked with a PIN; everything stays on this computer) ----
-  ipcMain.handle('admin:state', () => ({ hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() }));
-  ipcMain.handle('admin:setPin', (_e, pin, oldPin) => admin.lock.setPin(pin, oldPin));
-  ipcMain.handle('admin:unlock', (_e, pin) => admin.lock.unlock(pin));
+  ipcMain.handle('admin:state', () => admin.owner.is() ? { owner: true, hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() } : { owner: false });
+  ipcMain.handle('admin:claim', (_e, code) => admin.owner.claim(code));
+  ipcMain.handle('admin:setPin', ownerOnly((_e, pin, oldPin) => admin.lock.setPin(pin, oldPin)));
+  ipcMain.handle('admin:unlock', ownerOnly((_e, pin) => admin.lock.unlock(pin)));
   ipcMain.handle('admin:lock', () => admin.lock.lock());
-  ipcMain.handle('admin:forget', () => admin.lock.forget());
+  ipcMain.handle('admin:forget', ownerOnly(() => admin.lock.forget()));
   ipcMain.handle('admin:info', guard(() => adminInfo()));
   ipcMain.handle('admin:errors', guard(() => admin.errors.list()));
   ipcMain.handle('admin:clearErrors', guard(() => admin.errors.clear()));

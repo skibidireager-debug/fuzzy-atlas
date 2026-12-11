@@ -27,8 +27,45 @@ M.onPlatform((p) => { document.body.classList.add('platform-' + p); document.que
 // hide broken favicons (inline onerror is blocked by the security policy)
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
 
+// ---------- pinned sites sidebar ----------
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+function renderRail(s = settings) {
+  if (!s) return;
+  const rail = $('rail');
+  rail.classList.toggle('hidden', s.showRail === false);
+  rail.classList.toggle('wide', !!s.railExpanded);
+  $('rail-toggle').title = s.railExpanded ? 'Hide names' : 'Show names';
+  const cur = hostOf(activeTab()?.url || '');
+  $('rail-pins').innerHTML = (s.pinnedSites || []).map((p, i) => {
+    const h = hostOf(p.url);
+    return `<a href="#" class="rail-pin${h && h === cur ? ' on' : ''}" data-i="${i}" title="${escapeHtml(p.title)}"><span class="rp-icon"><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(h)}" alt=""><b>${escapeHtml((p.title || h || '?')[0].toUpperCase())}</b></span><span class="rp-name">${escapeHtml(p.title)}</span><button class="rail-x" data-del="${i}" title="Unpin">×</button></a>`;
+  }).join('');
+  setTimeout(sendLayout, 30);
+}
+$('rail-pins').onclick = async (e) => {
+  e.preventDefault();
+  const del = e.target.closest('[data-del]');
+  const list = [...(settings.pinnedSites || [])];
+  if (del) { list.splice(Number(del.dataset.del), 1); settings = await M.setSettings({ pinnedSites: list }); return renderRail(); }
+  const a = e.target.closest('.rail-pin'); if (!a) return;
+  const pin = list[Number(a.dataset.i)]; if (!pin) return;
+  const open = state.tabs.find((t) => hostOf(t.url) === hostOf(pin.url));
+  if (open) M.activateTab(open.id); else M.newTab(pin.url);
+};
+$('rail-add').onclick = async () => {
+  const t = activeTab();
+  if (!t || !/^https?:/.test(t.url || '')) { const b = $('rail-add'); b.title = 'Open a website first, then press + to pin it'; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; }
+  const list = [...(settings.pinnedSites || [])];
+  if (list.some((p) => hostOf(p.url) === hostOf(t.url))) return;
+  list.push({ title: (t.title || hostOf(t.url)).slice(0, 40), url: t.url });
+  settings = await M.setSettings({ pinnedSites: list });
+  renderRail();
+};
+$('rail-toggle').onclick = async () => { settings = await M.setSettings({ railExpanded: !settings.railExpanded }); renderRail(); };
+
 // ---------- tabs ----------
 M.onTabs((s) => {
+  setTimeout(() => renderRail(), 0);
   const prevActive = state.activeId;
   state = s;
   renderTabs();
@@ -468,6 +505,7 @@ function applyLook(s) {
   renderQuickLinks(s.quickLinks || []);
   $('ai-name').textContent = s.aiName || 'Fuzzy Atlas';
   $('home').classList.toggle('hidden', s.showHomeButton === false);
+  renderRail(s);
   $('custom-css').textContent = s.customCss || '';
   setTimeout(sendLayout, 30);
   applyFeatures(s);
@@ -785,6 +823,7 @@ function lookFromForm() {
     aiName: $('s-ainame').value.trim() || 'Fuzzy Atlas',
     clock24h: $('s-24h').checked,
     showHomeButton: $('s-home').checked,
+    showRail: $('s-rail').checked,
     startup: $('s-startup').value,
     customCss: $('s-css').value,
     profileName: $('s-pname').value.trim(),
@@ -819,7 +858,7 @@ function previewLook() {
   document.querySelectorAll('#bg-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.bg === l.background));
   applyLook({ ...settings, ...l });
 }
-['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
+['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-rail', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
 
 async function openSettings() {
   settings = await M.getSettings();
@@ -858,6 +897,7 @@ async function openSettings() {
   $('s-ainame').value = settings.aiName || 'Fuzzy Atlas';
   $('s-24h').checked = !!settings.clock24h;
   $('s-home').checked = settings.showHomeButton !== false;
+  $('s-rail').checked = settings.showRail !== false;
   $('s-startup').value = settings.startup || 'newtab';
   $('s-css').value = settings.customCss || '';
   $('s-pname').value = settings.profileName || '';
@@ -1007,6 +1047,7 @@ async function openAdmin() {
   $('admin').classList.remove('hidden');
   M.overlay(true);
   const st = await M.admin.state();
+  if (!st.owner) return showGate('owner');
   if (st.unlocked) return showAdminMain();
   showGate(st.hasPin ? 'unlock' : 'create');
 }
@@ -1017,10 +1058,15 @@ function showGate(mode) {
   $('adm-main').classList.add('hidden');
   $('adm-lockbtn').classList.add('hidden');
   $('adm-pin').value = ''; $('adm-pin2').value = ''; $('adm-gate-err').textContent = '';
-  const create = mode !== 'unlock';
+  const create = mode !== 'unlock' && mode !== 'owner';
+  const pin = $('adm-pin');
+  pin.maxLength = mode === 'owner' ? 40 : 8;
+  pin.inputMode = mode === 'owner' ? 'text' : 'numeric';
+  pin.placeholder = mode === 'owner' ? 'Owner code' : 'PIN';
+  pin.classList.toggle('code', mode === 'owner');
   $('adm-pin2').classList.toggle('hidden', !create);
-  $('adm-forgot').classList.toggle('hidden', create);
-  $('adm-gate-msg').textContent = mode === 'create' ? 'Make a PIN (4 to 8 numbers) so only you can open this.' : mode === 'change' ? 'Type your new PIN.' : 'Enter your admin PIN';
+  $('adm-forgot').classList.toggle('hidden', mode !== 'unlock');
+  $('adm-gate-msg').textContent = mode === 'create' ? 'Make a PIN (4 to 8 numbers) so only you can open this.' : mode === 'change' ? 'Type your new PIN.' : mode === 'owner' ? 'This panel is only for the owner of Fuzzy Atlas. Enter your owner code.' : 'Enter your admin PIN';
   $('adm-go').textContent = create ? 'Save PIN' : 'Unlock';
   setTimeout(() => $('adm-pin').focus(), 30);
 }
@@ -1029,6 +1075,11 @@ $('adm-gate-form').onsubmit = async (e) => {
   const pin = $('adm-pin').value.trim();
   $('adm-gate-err').textContent = '';
   try {
+    if (admGateMode === 'owner') {
+      if (await M.admin.claim(pin)) { $('admin-settings').classList.remove('hidden'); const st = await M.admin.state(); showGate(st.hasPin ? 'unlock' : 'create'); }
+      else { $('adm-gate-err').textContent = 'Wrong owner code.'; $('adm-pin').value = ''; $('adm-gate').classList.add('shake'); setTimeout(() => $('adm-gate').classList.remove('shake'), 400); }
+      return;
+    }
     if (admGateMode === 'unlock') {
       if (await M.admin.unlock(pin)) showAdminMain();
       else { $('adm-gate-err').textContent = 'Wrong PIN.'; $('adm-pin').value = ''; $('adm-gate').classList.add('shake'); setTimeout(() => $('adm-gate').classList.remove('shake'), 400); }
@@ -1048,16 +1099,21 @@ $('adm-close').onclick = closeAdmin;
 $('adm-lockbtn').onclick = async () => { await M.admin.lock(); showGate('unlock'); };
 $('open-admin').onclick = (e) => { e.preventDefault(); openAdmin(); };
 M.onEvent('open-admin', openAdmin);
+M.admin.state().then((st) => $('admin-settings').classList.toggle('hidden', !st.owner)).catch(() => {});
 document.querySelectorAll('.atab').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.atab').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.asec').forEach((x) => x.classList.toggle('hidden', x.id !== b.dataset.sec));
+  setAdmTitle(b);
   renderAdmin(b.dataset.sec);
 }));
+const ADM_SUB = { 'adm-overview': 'Your browser at a glance', 'adm-errors': 'Anything that went wrong', 'adm-updates': 'Keep Fuzzy Atlas up to date', 'adm-switches': 'Turn features on or off', 'adm-stats': 'How you use the browser', 'adm-online': 'People who opted in' };
+function setAdmTitle(b) { if (!b) return; $('adm-title').innerHTML = `<h3>${escapeHtml([...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim())}</h3><p>${ADM_SUB[b.dataset.sec] || ''}</p>`; }
 
 async function showAdminMain() {
   $('adm-gate').classList.add('hidden');
   $('adm-main').classList.remove('hidden');
   $('adm-lockbtn').classList.remove('hidden');
+  setAdmTitle(document.querySelector('.atab.on'));
   const on = document.querySelector('.atab.on')?.dataset.sec || 'adm-overview';
   await renderAdmin(on);
 }
@@ -1073,7 +1129,11 @@ async function renderAdmin(sec) {
         ['AI service', { gemini: 'Google Gemini', ollama: 'Ollama', openai: 'ChatGPT', anthropic: 'Claude' }[i.provider] || i.provider],
         ['Engine', `Chrome ${i.chrome.split('.')[0]} · Electron ${i.electron}`],
       ];
-      $('adm-info').innerHTML = rows.map(([k, v]) => `<div class="adm-tile"><small>${escapeHtml(k)}</small><b>${escapeHtml(v)}</b></div>`).join('') +
+      const ICONS = { 'Version': '🏷️', 'Computer': '💻', 'Running for': '⏱️', 'Memory used': '🧠', 'Tabs open': '🗂️', 'History entries': '🕘', 'Memories': '💭', 'Saved data': '💾', 'AI service': '🤖', 'Engine': '⚙️' };
+      const hour = new Date().getHours();
+      const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+      $('adm-info').innerHTML = `<div class="adm-hero"><div><h3>${hello} 👋</h3><p>Fuzzy Atlas ${escapeHtml(i.version)} is running smoothly.</p></div><span class="adm-pill"><i></i>Online</span></div>` +
+        rows.map(([k, v]) => `<div class="adm-tile"><span class="at-ic">${ICONS[k] || '•'}</span><small>${escapeHtml(k)}</small><b>${escapeHtml(v)}</b></div>`).join('') +
         `<div class="adm-tile wide"><small>Data folder</small><code>${escapeHtml(i.dataFolder)}</code></div>`;
     }
     if (sec === 'adm-errors') {
