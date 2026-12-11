@@ -482,6 +482,8 @@ function createWindow() {
     setTimeout(pingOnline, 8000);
     setInterval(pingOnline, 6 * 60 * 60 * 1000);
     const look = () => settings.get().autoUpdate === false ? null : updater.check().then((r) => { if (r.available) send('update-available', r); }).catch((e) => admin.errors.add('update', e.message));
+    const failed = updater.lastResult();
+    if (failed) { admin.errors.add('update', 'Last update did not install: ' + failed); send('update-failed', failed); }
     setTimeout(look, 5000);
     setInterval(look, 6 * 60 * 60 * 1000);
   });

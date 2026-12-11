@@ -76,20 +76,55 @@ async function install(onProgress) {
     if (process.platform === 'darwin') {
       // .../Fuzzy Atlas.app/Contents/MacOS/Fuzzy Atlas -> .../Fuzzy Atlas.app
       const bundle = path.resolve(app.getPath('exe'), '..', '..', '..');
+      const parent = path.dirname(bundle);
+
+      // macOS runs apps opened straight from Downloads from a hidden read-only copy.
+      // Such a copy can't replace itself, so say what to do instead of failing silently.
+      if (bundle.includes('/AppTranslocation/')) {
+        throw new Error('macOS is running Fuzzy Atlas from a temporary copy, so it can\'t update itself. Quit it, drag Fuzzy Atlas into your Applications folder, open it from there and press Update again.');
+      }
+      try { fs.accessSync(parent, fs.constants.W_OK); } catch {
+        throw new Error(`Fuzzy Atlas isn't allowed to change the "${parent}" folder. Download the new version from ${latest.pageUrl} and drag it into Applications yourself.`);
+      }
+
       const unpack = path.join(dir, 'new');
       fs.mkdirSync(unpack);
       await run('/usr/bin/ditto', ['-x', '-k', file, unpack]);
       const newApp = fs.readdirSync(unpack).find((n) => n.endsWith('.app'));
       if (!newApp) throw new Error('The update file looks broken.');
+      const src = path.join(unpack, newApp);
+
+      const logDir = app.getPath('logs');
+      fs.mkdirSync(logDir, { recursive: true });
+      const log = path.join(logDir, 'update.log');
+      const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`; // safe shell quoting
+      const B = q(bundle), OLD = q(bundle + '.old'), SRC = q(src);
+
+      // Swap: keep the old app as a backup, copy the new one in, and put the old one
+      // back if anything goes wrong. Everything is written to update.log.
       const script = path.join(dir, 'swap.sh');
       fs.writeFileSync(script, `#!/bin/bash
-while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
-rm -rf "${bundle}.old"
-mv "${bundle}" "${bundle}.old" && mv "${path.join(unpack, newApp)}" "${bundle}" && rm -rf "${bundle}.old"
-xattr -cr "${bundle}" 2>/dev/null
-open "${bundle}"
+exec >>${q(log)} 2>&1
+echo "=== Fuzzy Atlas update to ${latest.version}, $(date) ==="
+for i in $(seq 1 150); do kill -0 ${process.pid} 2>/dev/null || break; sleep 0.2; done
+rm -rf ${OLD}
+if ! mv ${B} ${OLD}; then
+  echo "FAILED: could not move the old app aside"
+  open ${B}; exit 1
+fi
+if /usr/bin/ditto ${SRC} ${B} && [ -d ${B}/Contents/MacOS ]; then
+  xattr -cr ${B} 2>/dev/null
+  rm -rf ${OLD}
+  echo "OK: updated"
+else
+  echo "FAILED: could not copy the new app, restoring the old one"
+  rm -rf ${B}; mv ${OLD} ${B}
+fi
+open ${B}
 `);
-      spawn('/bin/bash', [script], { detached: true, stdio: 'ignore' }).unref();
+      const child = spawn('/bin/bash', [script], { detached: true, stdio: 'ignore' });
+      await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+      child.unref();
     } else if (process.platform === 'win32') {
       const exe = process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe');
       const script = path.join(dir, 'swap.cmd');
@@ -112,4 +147,18 @@ start "" "${exe}"\r
   } finally { busy = false; }
 }
 
-module.exports = { check, install };
+// After a restart: did the last Mac update fail? Returns the failure line, or null.
+function lastResult() {
+  try {
+    const log = path.join(app.getPath('logs'), 'update.log');
+    const text = fs.readFileSync(log, 'utf8');
+    const lastRun = text.slice(text.lastIndexOf('=== Fuzzy Atlas update'));
+    if (/^REPORTED$/m.test(lastRun)) return null; // already told the person
+    const fail = lastRun.match(/^FAILED: (.*)$/m);
+    if (!fail) return null;
+    fs.appendFileSync(log, 'REPORTED\n');
+    return fail[1];
+  } catch { return null; }
+}
+
+module.exports = { check, install, lastResult };

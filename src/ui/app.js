@@ -613,6 +613,7 @@ async function installUpdate() {
   }
 }
 $('update-btn').onclick = installUpdate;
+M.onEvent('update-failed', (msg) => { $('update-status').textContent = 'The last update did not install: ' + msg + '. Download it from GitHub and drag it into Applications.'; });
 $('check-update').onclick = async () => {
   $('update-status').textContent = 'Checking…';
   try {

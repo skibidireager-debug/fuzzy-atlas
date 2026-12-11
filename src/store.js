@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
   ollamaModel: 'llama3.2',
   ollamaUrl: 'http://localhost:11434',
   openaiModel: 'gpt-5',            // GUESS: change in Settings or press "Load models"
-  anthropicModel: 'claude-sonnet-5-5',
+  anthropicModel: 'claude-opus-5-5',
   // Look and feel
   theme: 'system',                 // 'system' | 'light' | 'dark'
   accent: '#3b82f6',
