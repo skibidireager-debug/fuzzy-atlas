@@ -21,7 +21,7 @@ module.exports = async ({ win, tabs, navigate, activeWC }) => {
     console.log('page-fs bounds', JSON.stringify(v.getBounds()), 'win', JSON.stringify(win.getContentBounds()), 'isFull', win.isFullScreen(), 'body', await js('document.body.className'));
     await activeWC().executeJavaScript('document.exitFullscreen()', true); await sleep(1500);
     console.log('after exit', JSON.stringify(v.getBounds()), 'isFull', win.isFullScreen(), 'body', await js('document.body.className'));
-    activeWC().sendInputEvent({ type: 'keyDown', keyCode: 'F11' }); await sleep(1500);
+    activeWC().sendInputEvent({ type: 'keyDown', keyCode: 'F11' }); await sleep(1500); console.log('topbar visible', await js("getComputedStyle(document.getElementById('topbar')).display"));
     console.log('F11', JSON.stringify(v.getBounds()), 'isFull', win.isFullScreen(), 'body', await js('document.body.className'));
     await shot('v2-f11.png');
   } catch (e) { console.log('ERR', e); }

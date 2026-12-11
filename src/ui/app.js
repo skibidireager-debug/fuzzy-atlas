@@ -311,6 +311,7 @@ function applyLook(s) {
   root.style.fontSize = Math.round((s.fontSize || 14) * (FONT_SCALE[fam] || 1)) + 'px';
   root.style.setProperty('--radius', (s.radius ?? 14) + 'px');
   root.dataset.toolbar = s.toolbarStyle || 'plain';
+  document.body.classList.toggle('fs-hide', !!s.hideBarsInFullscreen);
   root.dataset.tabs = s.tabStyle || 'soft';
   root.classList.toggle('no-anim', s.animations === false);
   $('newtab').classList.toggle('bg-anim', s.bgAnimated !== false);
@@ -339,6 +340,7 @@ setInterval(tickClock, 15000);
 // ---------- fullscreen ----------
 M.onEvent('fullscreen', ({ window: w, page }) => {
   document.body.classList.toggle('fs-window', w && !page);
+  document.body.classList.toggle('fs-hide', !!settings.hideBarsInFullscreen);
   document.body.classList.toggle('fs-page', page);
   document.body.classList.remove('peek');
   setTimeout(sendLayout, 50);
@@ -462,6 +464,7 @@ function lookFromForm() {
     showClock: $('s-clock').checked,
     bgAnimated: $('s-bganim').checked,
     showLogo: $('s-logo').checked,
+    hideBarsInFullscreen: $('s-fshide').checked,
   };
 }
 function previewLook() {
@@ -507,6 +510,7 @@ async function openSettings() {
   $('s-clock').checked = settings.showClock;
   $('s-bganim').checked = settings.bgAnimated;
   $('s-logo').checked = settings.showLogo;
+  $('s-fshide').checked = !!settings.hideBarsInFullscreen;
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
   showProviderGroups();

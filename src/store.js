@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS = {
   showClock: true,
   bgAnimated: true,
   showLogo: true,
+  hideBarsInFullscreen: false,     // videos always fill the screen; this is for the window itself
   greeting: 'What can I help with?',
   background: 'aurora',            // 'none' | preset name | image URL
   quickLinks: [

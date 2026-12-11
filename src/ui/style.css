@@ -196,10 +196,10 @@ input, textarea, select, button { font-family: var(--font); }
 /* fullscreen: a page (like a YouTube video) gets the whole screen */
 body.fs-page #topbar, body.fs-page #sidebar, body.fs-page #peek-strip { display: none !important; }
 /* F11 fullscreen: bars hide, move the mouse to the very top to peek */
-body.fs-window #topbar { display: none; }
-body.fs-window.peek #topbar { display: block; }
+body.fs-window.fs-hide #topbar { display: none; }
+body.fs-window.fs-hide.peek #topbar { display: block; }
 #peek-strip { display: none; height: 4px; flex: none; background: var(--chrome); }
-body.fs-window:not(.peek) #peek-strip { display: block; }
+body.fs-window.fs-hide:not(.peek) #peek-strip { display: block; }
 .platform-darwin.fs-window #tabstrip, .platform-darwin.fs-page #tabstrip { padding-left: 8px; }
 
 /* roundness follows the slider */
