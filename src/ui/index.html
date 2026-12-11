@@ -113,6 +113,11 @@
         <section id="sec-profile" class="sec hidden">
           <label class="row">Your name <input id="s-pname" /></label>
           <label class="row">Your emoji <input id="s-pemoji" maxlength="4" style="max-width:80px" /></label>
+          <div id="acct-box" class="hidden">
+            <h3>Fuzzy Atlas account</h3>
+            <p class="hint" id="acct-status"></p>
+            <div class="row"><button class="small hidden" id="acct-resend">Send the verification email again</button><button class="small" id="acct-out">Sign out</button><button class="small danger" id="acct-delete">Delete my account</button></div>
+          </div>
           <h3>Google account</h3>
           <p class="hint" id="g-status">Checking…</p>
           <div class="row"><button class="small" id="g-connect">Continue with Google</button><button class="small danger hidden" id="g-disconnect">Sign out of Google</button></div>
@@ -379,6 +384,24 @@
           </section>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="auth" class="hidden">
+    <div class="auth-card">
+      <span class="logo-big"></span>
+      <h1 id="auth-title">Welcome to Fuzzy Atlas</h1>
+      <p class="ob-sub" id="auth-sub">Create your account to get started.</p>
+      <div class="auth-tabs"><button type="button" class="auth-tab on" data-mode="up">Create account</button><button type="button" class="auth-tab" data-mode="in">Sign in</button></div>
+      <form id="auth-form">
+        <label class="auth-field" id="auth-name-row"><span>Name</span><input id="auth-name" autocomplete="name" placeholder="Your name" /></label>
+        <label class="auth-field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com" /></label>
+        <label class="auth-field" id="auth-pass-row"><span>Password</span><input id="auth-pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" /></label>
+        <p id="auth-err" class="adm-err"></p>
+        <button class="primary auth-go" id="auth-go">Create account</button>
+      </form>
+      <button type="button" class="linkish" id="auth-forgot">Forgot your password?</button>
+      <p class="auth-fine">Your email is only used to sign you in. Your password goes straight to Google's sign-in servers and is never saved on this computer.</p>
     </div>
   </div>
 

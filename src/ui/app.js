@@ -1031,8 +1031,81 @@ document.addEventListener('keydown', (e) => {
   updateBadge();
   sendLayout();
   refreshProfile();
-  if (!settings.onboarded) setTimeout(startOnboarding, 300);
+  await initAccount();
+  if (!settings.onboarded && !authOpen) setTimeout(startOnboarding, 300);
 })();
+
+// ---------- accounts (sign up / sign in) ----------
+let authMode = 'up', authOpen = false, acct = { enabled: false };
+function showAuth(on, mode) {
+  authOpen = on;
+  $('auth').classList.toggle('hidden', !on);
+  M.overlay(on);
+  if (on) setAuthMode(mode || authMode);
+}
+function setAuthMode(mode) {
+  authMode = mode;
+  document.querySelectorAll('.auth-tab').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  const up = mode === 'up', reset = mode === 'reset';
+  $('auth-name-row').classList.toggle('hidden', !up);
+  $('auth-pass-row').classList.toggle('hidden', reset);
+  $('auth-pass').autocomplete = up ? 'new-password' : 'current-password';
+  $('auth-pass').placeholder = up ? 'At least 6 characters' : 'Your password';
+  $('auth-go').textContent = up ? 'Create account' : reset ? 'Send reset email' : 'Sign in';
+  $('auth-sub').textContent = up ? 'Create your account to get started.' : reset ? 'Type your email and we\'ll send you a link to pick a new password.' : 'Welcome back! Sign in to continue.';
+  $('auth-forgot').textContent = reset ? 'Back to sign in' : 'Forgot your password?';
+  $('auth-err').textContent = ''; $('auth-err').classList.remove('ok');
+  setTimeout(() => (up ? $('auth-name') : $('auth-email')).focus(), 50);
+}
+document.querySelectorAll('.auth-tab').forEach((b) => (b.onclick = () => setAuthMode(b.dataset.mode)));
+$('auth-forgot').onclick = () => setAuthMode(authMode === 'reset' ? 'in' : 'reset');
+$('auth-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('auth-name').value.trim(), email = $('auth-email').value.trim(), pass = $('auth-pass').value;
+  const err = $('auth-err'); err.textContent = ''; err.classList.remove('ok');
+  $('auth-go').disabled = true;
+  try {
+    if (authMode === 'reset') {
+      await M.account.reset(email);
+      err.classList.add('ok'); err.textContent = 'Check your inbox for a link to reset your password.';
+      return;
+    }
+    acct = authMode === 'up' ? await M.account.signUp(name, email, pass) : await M.account.signIn(email, pass);
+    $('auth-pass').value = '';
+    if (acct.name && acct.name !== settings.profileName) settings = await M.setSettings({ profileName: acct.name, greeting: `Hey ${acct.name}, what can I help with?` });
+    showAuth(false);
+    refreshProfile?.();
+    if (!settings.onboarded) setTimeout(startOnboarding, 200);
+  } catch (ex) {
+    err.textContent = cleanErr(ex);
+    $('auth').querySelector('.auth-card').classList.add('shake'); setTimeout(() => $('auth').querySelector('.auth-card').classList.remove('shake'), 400);
+  } finally { $('auth-go').disabled = false; }
+};
+function renderAccountBox() {
+  $('acct-box').classList.toggle('hidden', !acct.enabled);
+  if (!acct.enabled) return;
+  $('acct-status').innerHTML = acct.signedIn
+    ? `Signed in as <b>${escapeHtml(acct.email)}</b>. ${acct.verified ? '✓ Email verified.' : 'Email not verified yet: open the link we emailed you.'}${acct.owner ? ' 🛡️ Owner.' : ''}`
+    : 'Not signed in.';
+  $('acct-resend').classList.toggle('hidden', !acct.signedIn || acct.verified);
+  $('acct-out').classList.toggle('hidden', !acct.signedIn);
+  $('acct-delete').classList.toggle('hidden', !acct.signedIn);
+}
+$('acct-resend').onclick = async () => { try { await M.account.resend(); $('acct-status').textContent = 'Sent! Check your inbox, open the link, then restart Fuzzy Atlas.'; } catch (e) { $('acct-status').textContent = cleanErr(e); } };
+$('acct-out').onclick = async () => { acct = await M.account.signOut(); if (typeof closeSettings === 'function') closeSettings(); showAuth(true, 'in'); };
+$('acct-delete').onclick = async () => {
+  if (!confirm('Delete your Fuzzy Atlas account for good? This can\'t be undone.')) return;
+  try { acct = await M.account.remove(); if (typeof closeSettings === 'function') closeSettings(); showAuth(true, 'up'); }
+  catch (e) { $('acct-status').textContent = cleanErr(e) + ' (If it says to sign in again, sign out, sign back in, then try again.)'; }
+};
+M.onEvent('account', (st) => { acct = st; renderAccountBox(); M.admin.state().then((a) => $('admin-settings').classList.toggle('hidden', !a.owner)).catch(() => {}); });
+async function initAccount() {
+  try { acct = await M.account.state(); } catch { return; }
+  renderAccountBox();
+  if (!acct.enabled) return;
+  if (!acct.signedIn) { showAuth(true, settings.onboarded ? 'in' : 'up'); return; }
+  M.account.refresh().then((st) => { acct = st; renderAccountBox(); if (!st.signedIn) showAuth(true, 'in'); }).catch(() => {});
+}
 
 // ---------- admin panel (PIN-locked, everything stays on this computer) ----------
 const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -1047,13 +1120,23 @@ async function openAdmin() {
   $('admin').classList.remove('hidden');
   M.overlay(true);
   const st = await M.admin.state();
-  if (!st.owner) return showGate('owner');
+  if (!st.owner) return showGate(st.mode === 'account' ? 'account' : 'owner', st.account);
   if (st.unlocked) return showAdminMain();
   showGate(st.hasPin ? 'unlock' : 'create');
 }
 function closeAdmin() { $('admin').classList.add('hidden'); M.overlay(false); }
-function showGate(mode) {
+function showGate(mode, ac) {
   admGateMode = mode;
+  const acc = mode === 'account';
+  $('adm-gate-form').classList.toggle('hidden', acc);
+  if (acc) {
+    $('adm-gate').classList.remove('hidden'); $('adm-main').classList.add('hidden'); $('adm-lockbtn').classList.add('hidden'); $('adm-forgot').classList.add('hidden');
+    $('adm-gate-err').textContent = '';
+    $('adm-gate-msg').textContent = !ac?.signedIn ? 'Only the owner\'s account can open this. Sign in first.'
+      : !ac.verified ? 'Verify your email first: open the link we emailed you, then restart Fuzzy Atlas.'
+      : 'Only the owner\'s account can open this.';
+    return;
+  }
   $('adm-gate').classList.remove('hidden');
   $('adm-main').classList.add('hidden');
   $('adm-lockbtn').classList.add('hidden');

@@ -529,3 +529,22 @@ body.wall-everywhere #rail { background: color-mix(in srgb, var(--bg) 55%, trans
 .adm-title h3 { color: var(--text); }
 .adm-hero h3 { color: #fff; }
 .adm-tile small { padding-right: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- sign in / create account ---------- */
+#auth { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: radial-gradient(1000px 700px at 15% 10%, color-mix(in srgb, var(--brand1) 35%, transparent), transparent 60%), radial-gradient(900px 700px at 85% 90%, color-mix(in srgb, var(--brand2) 35%, transparent), transparent 60%), radial-gradient(700px 500px at 80% 10%, color-mix(in srgb, #ec4899 22%, transparent), transparent 60%), var(--bg); }
+.auth-card { width: min(420px, 92vw); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 34px 34px 24px; border-radius: 26px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(30px) saturate(1.4); border: 1px solid color-mix(in srgb, var(--brand1) 20%, var(--border)); box-shadow: 0 30px 80px rgba(15,23,42,.25); animation: pop .25s ease both; }
+.auth-card h1 { margin: 10px 0 0; font-size: 2rem; }
+.auth-card .ob-sub { margin: 0 0 10px; color: var(--muted); }
+.auth-tabs { display: flex; width: 100%; padding: 4px; border-radius: 14px; background: var(--chrome); margin-bottom: 10px; }
+.auth-tab { flex: 1; border: 0; background: none; padding: 8px; border-radius: 10px; color: var(--muted); font-size: 1rem; }
+.auth-tab.on { background: var(--bg); color: var(--text); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+#auth-form { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.auth-field { display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: .9rem; color: var(--muted); }
+.auth-field input { height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 1.05rem; transition: border-color .15s, box-shadow .15s; }
+.auth-field input:focus { outline: none; border-color: var(--brand1); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand1) 20%, transparent); }
+#auth-form .auth-go { height: 46px; border: 0; border-radius: 12px; color: #fff; font-size: 1.1rem; background: linear-gradient(115deg, var(--brand1), var(--brand2)); box-shadow: 0 10px 24px color-mix(in srgb, var(--brand2) 30%, transparent); }
+#auth-form .auth-go:hover:not(:disabled) { filter: brightness(1.08); }
+#auth-form .auth-go:disabled { opacity: .6; cursor: default; }
+#auth-err { margin: 0; min-height: 1.2em; }
+#auth-err.ok { color: #16a34a; }
+.auth-fine { font-size: .75rem; color: var(--muted); margin: 12px 0 0; line-height: 1.4; }

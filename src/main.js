@@ -8,6 +8,9 @@ const { chatStream, listModels } = require('./ai');
 const { runAgent } = require('./agent');
 const updater = require('./updater');
 const admin = require('./admin');
+const account = require('./account');
+// The admin panel opens only for the owner's account once the owner's email is set; until then, the owner code.
+const isOwner = () => (account.ownerConfigured() ? account.isOwner() : admin.owner.is());
 const online = require('./online');
 admin.stats.enabled = () => !!settings.get().statsEnabled;
 process.on('uncaughtException', (e) => { admin.errors.add('app', e?.message || e, e?.stack); console.error(e); });
@@ -349,7 +352,7 @@ function adminInfo() {
 
 // ---------- IPC from the browser chrome ----------
 function registerIpc() {
-  const ownerOnly = (fn) => (...a) => { if (!admin.owner.is()) throw new Error('Owner only'); return fn(...a); };
+  const ownerOnly = (fn) => (...a) => { if (!isOwner()) throw new Error('Owner only'); return fn(...a); };
   const guard = (fn) => ownerOnly((...a) => { if (!admin.lock.isUnlocked()) throw new Error('Locked'); return fn(...a); });
   ipcMain.on('layout', (_e, b) => { contentBounds = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) }; layout(); });
   ipcMain.on('overlay', (_e, open) => { overlayOpen = !!open; layout(); });
@@ -393,8 +396,18 @@ function registerIpc() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)).catch((e) => { admin.errors.add('update', e.message); throw e; }));
   // ---- admin panel (locked with a PIN; everything stays on this computer) ----
-  ipcMain.handle('admin:state', () => admin.owner.is() ? { owner: true, hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() } : { owner: false });
-  ipcMain.handle('admin:claim', (_e, code) => admin.owner.claim(code));
+  ipcMain.handle('admin:state', () => isOwner() ? { owner: true, hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() } : { owner: false, mode: account.ownerConfigured() ? 'account' : 'code', account: account.state() });
+  ipcMain.handle('admin:claim', (_e, code) => !account.ownerConfigured() && admin.owner.claim(code));
+  // ---- accounts ----
+  const acct = (fn) => async (...a) => { const r = await fn(...a); if (!isOwner()) admin.lock.lock(); send('account', account.state()); return r; };
+  ipcMain.handle('account:state', () => account.state());
+  ipcMain.handle('account:refresh', acct(() => account.refresh()));
+  ipcMain.handle('account:signUp', acct((_e, name, email, pass) => account.signUp(name, email, pass)));
+  ipcMain.handle('account:signIn', acct((_e, email, pass) => account.signIn(email, pass)));
+  ipcMain.handle('account:signOut', acct(() => account.signOut()));
+  ipcMain.handle('account:reset', (_e, email) => account.resetPassword(email));
+  ipcMain.handle('account:resend', () => account.resendVerification());
+  ipcMain.handle('account:delete', acct(() => account.deleteAccount()));
   ipcMain.handle('admin:setPin', ownerOnly((_e, pin, oldPin) => admin.lock.setPin(pin, oldPin)));
   ipcMain.handle('admin:unlock', ownerOnly((_e, pin) => admin.lock.unlock(pin)));
   ipcMain.handle('admin:lock', () => admin.lock.lock());
