@@ -407,6 +407,19 @@ $('check-update').onclick = async () => {
   } catch (e) { $('update-status').textContent = 'Could not check: ' + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
 };
 
+// ---------- default browser ----------
+async function refreshDefaultStatus() {
+  const yes = await M.isDefaultBrowser();
+  $('default-status').textContent = yes ? '✓ Fuzzy Atlas is your default browser. Links you click in other apps open here.' : 'Links you click in other apps (email, messages) open in another browser.';
+  $('make-default').classList.toggle('hidden', yes);
+}
+$('make-default').onclick = async () => {
+  const r = await M.makeDefaultBrowser();
+  if (r.platform === 'darwin') $('default-status').textContent = 'Your Mac will ask you to confirm. Choose "Use Fuzzy Atlas".';
+  if (r.platform === 'win32') $('default-status').textContent = 'Windows Settings opened. Under "Web browser", pick Fuzzy Atlas.';
+  setTimeout(refreshDefaultStatus, 4000);
+};
+
 // ---------- settings ----------
 function updateBadge() {
   const names = { gemini: 'Gemini', ollama: 'Ollama', openai: 'ChatGPT', anthropic: 'Claude' };
@@ -527,6 +540,7 @@ async function openSettings() {
   $('s-fshide').checked = !!settings.hideBarsInFullscreen;
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
+  refreshDefaultStatus();
   showProviderGroups();
   previewLook();
   await renderMemories();

@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('fuzzy', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   version: () => ipcRenderer.invoke('app:version'),
+  isDefaultBrowser: () => ipcRenderer.invoke('browser:isDefault'),
+  makeDefaultBrowser: () => ipcRenderer.invoke('browser:makeDefault'),
   openExternal: (url) => ipcRenderer.send('open-external', url),
   onTabs: on('tabs'),
   onChatDelta: on('chat-delta'),

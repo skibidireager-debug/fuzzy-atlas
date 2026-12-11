@@ -1,7 +1,7 @@
 {
   "name": "fuzzy-atlas",
   "productName": "Fuzzy Atlas",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "An AI web browser with a built-in chat sidebar (ChatGPT or Claude).",
   "main": "src/main.js",
   "scripts": {
@@ -26,7 +26,8 @@
         }
       ],
       "category": "public.app-category.productivity",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extendInfo": {}
     },
     "win": {
       "target": [
@@ -51,7 +52,27 @@
     },
     "dmg": {
       "artifactName": "Fuzzy-Atlas-${version}.dmg"
-    }
+    },
+    "protocols": [
+      {
+        "name": "Web page",
+        "schemes": [
+          "http",
+          "https"
+        ],
+        "role": "Viewer"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "HTML document",
+        "role": "Viewer"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^45.7.0",

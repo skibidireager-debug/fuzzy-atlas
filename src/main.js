@@ -281,6 +281,8 @@ function registerIpc() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)));
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('browser:isDefault', () => isDefaultBrowser());
+  ipcMain.handle('browser:makeDefault', () => makeDefaultBrowser());
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 }
 
@@ -306,7 +308,9 @@ function createWindow() {
   ui.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
   ui.once('did-finish-load', () => {
     send('platform', process.platform);
-    createTab();
+    uiReady = true;
+    if (pendingUrls.length) pendingUrls.splice(0).forEach((u) => createTab(u));
+    else createTab();
     // look for updates shortly after start, then every 6 hours
     const look = () => updater.check().then((r) => { if (r.available) send('update-available', r); }).catch(() => {});
     setTimeout(look, 5000);
@@ -318,7 +322,44 @@ function createWindow() {
     if (htmlFullscreen) { htmlFullscreen = false; activeWC()?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {}); }
     sendFullscreenState();
   });
-  win.on('closed', () => { win = null; tabs.clear(); });
+  win.on('closed', () => { win = null; uiReady = false; tabs.clear(); });
+}
+
+// ---------- default browser: open links handed to us by the system ----------
+const pendingUrls = [];
+let uiReady = false;
+function openExternalUrl(url) {
+  if (!/^(https?|file):/i.test(url)) return;
+  if (!win || !uiReady) { pendingUrls.push(url); return; }
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+  createTab(url);
+}
+const urlsFromArgv = (argv) => argv.filter((a) => /^(https?|file):\/\//i.test(a) || /\.html?$/i.test(a)).map((a) => (/^[a-z]+:/i.test(a) ? a : 'file://' + path.resolve(a)));
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_e, argv) => {
+  const urls = urlsFromArgv(argv.slice(1));
+  if (urls.length) urls.forEach(openExternalUrl);
+  else if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+});
+app.on('open-url', (e, url) => { e.preventDefault(); openExternalUrl(url); });               // macOS links
+app.on('open-file', (e, file) => { e.preventDefault(); openExternalUrl('file://' + file); }); // macOS .html files
+pendingUrls.push(...urlsFromArgv(process.argv.slice(app.isPackaged ? 1 : 2)));
+
+function protocolArgs() {
+  // the Windows portable app runs from a temp copy; register the real .exe instead
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE;
+  return exe ? [exe, []] : [];
+}
+function isDefaultBrowser() {
+  return ['http', 'https'].every((p) => app.isDefaultProtocolClient(p, ...protocolArgs()));
+}
+function makeDefaultBrowser() {
+  const ok = ['http', 'https'].map((p) => app.setAsDefaultProtocolClient(p, ...protocolArgs())).every(Boolean);
+  // Windows 10/11 only lets the user pick the default browser in Settings
+  if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps');
+  return { ok, isDefault: isDefaultBrowser(), platform: process.platform };
 }
 
 app.whenReady().then(() => {
