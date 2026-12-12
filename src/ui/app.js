@@ -316,7 +316,7 @@ function setBusy(busy) {
 function sendSidebar(text) {
   if (currentReq) return;
   let content = text;
-  const includePage = $('page-toggle').classList.contains('on') && activeTab()?.url !== NEWTAB;
+  const includePage = $('page-toggle').classList.contains('on') && (settings.aiSees !== 'page' || activeTab()?.url !== NEWTAB);
   let shown = escapeHtml(text);
   if (pendingSelection) {
     content = `About this selected text:\n"""${pendingSelection}"""\n\n${text}`;
@@ -340,7 +340,7 @@ M.onChatDelta(({ reqId: id, text }) => {
   if (box) box.scrollTop = box.scrollHeight;
 });
 
-M.onChatDone(({ reqId: id, error, page, memories }) => {
+M.onChatDone(({ reqId: id, error, page, memories, sawTabs, sawPanels }) => {
   if (!currentReq || currentReq.id !== id) return;
   const r = currentReq;
   currentReq = null;
@@ -354,7 +354,8 @@ M.onChatDone(({ reqId: id, error, page, memories }) => {
   if (r.target === 'sidebar') {
     chat.push({ role: 'assistant', content: r.text || '(stopped)' });
     const notes = [];
-    if (page) notes.push(`Read: ${escapeHtml(page.title || page.url)}`);
+    if (sawTabs) notes.push(`Saw ${sawTabs} tab${sawTabs === 1 ? '' : 's'}${sawPanels ? ` and ${sawPanels} panel${sawPanels === 1 ? '' : 's'}` : ''}`);
+    else if (page) notes.push(`Read: ${escapeHtml(page.title || page.url)}`);
     if (memories) notes.push(`Used ${memories} memor${memories === 1 ? 'y' : 'ies'}`);
     if (notes.length) r.el.insertAdjacentHTML('beforeend', `<div class="meta">${notes.join(' · ')}</div>`);
   }
@@ -893,6 +894,7 @@ async function openSettings() {
   $('s-search').value = settings.searchEngine;
   $('s-steps').value = settings.agentMaxSteps;
   $('s-memories').checked = settings.memoriesEnabled;
+  $('s-ai-sees').value = settings.aiSees === 'page' ? 'page' : 'all';
   toolsToForm();
   $('s-share').checked = !!settings.shareUsage;
   $('s-theme').value = settings.theme;
@@ -955,7 +957,7 @@ function closeSettings() { $('modal').classList.add('hidden'); M.overlay(false);
 async function renderMemories() {
   const list = await M.memories.list();
   $('mem-list').innerHTML = list.length ? list.slice(0, 100).map((m) =>
-    `<div class="mem"><div><b>${escapeHtml(m.title || m.url)}</b><small>${escapeHtml(m.url)}</small></div><button class="small" data-del="${m.id}">Delete</button></div>`).join('')
+    `<div class="mem"><div><b>${m.type === 'chat' ? '💬 ' : '📄 '}${escapeHtml(m.title || m.url)}</b><small>${escapeHtml(new Date(m.time).toLocaleString())}${m.url ? ' · ' + escapeHtml(m.url) : ''}</small></div><button class="small" data-del="${m.id}">Delete</button></div>`).join('')
     : '<p class="hint">No memories yet.</p>';
   $('mem-list').querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { await M.memories.remove(b.dataset.del); renderMemories(); }));
 }
@@ -1013,6 +1015,7 @@ async function saveSettings() {
     memoriesEnabled: $('s-memories').checked, shareUsage: $('s-share').checked,
     ...lookFromForm(),
     ...toolsFromForm(),
+    aiSees: $('s-ai-sees').value,
   };
   for (const p of ['openai', 'anthropic', 'gemini', 'ollama']) {
     const v = $(`s-${p}-model`).value.trim();
@@ -1085,7 +1088,13 @@ $('tr-offer').onclick = (e) => {
   trOffer = null;
   M.translate();
 };
+function renderSeeChip() {
+  const all = settings.aiSees !== 'page';
+  $('page-toggle').textContent = all ? '👁 Whole browser' : '📄 This page';
+  $('page-toggle').title = all ? 'Ask AI can see every tab, the screen, split view and side panels. Click to turn off for this chat.' : 'Let the AI read the page you\'re on';
+}
 function renderTools() {
+  renderSeeChip();
   const t = activeTab();
   if (!t) return;
   $('pip-btn').classList.toggle('hidden', !t.media);
@@ -1116,6 +1125,8 @@ const PANELS = {
   messenger: { name: 'Messenger', site: 'messenger.com', kind: 'Messengers' },
   ytmusic: { name: 'YouTube Music', site: 'music.youtube.com', kind: 'Music' },
   soundcloud: { name: 'SoundCloud', site: 'soundcloud.com', kind: 'Music' },
+  chatgpt: { name: 'ChatGPT', site: 'chatgpt.com', kind: 'AI' },
+  claude: { name: 'Claude', site: 'claude.ai', kind: 'AI' },
   notes: { name: 'Quick notes', builtin: true, kind: 'Tools' },
   downloads: { name: 'Downloads', builtin: true, kind: 'Tools' },
 };

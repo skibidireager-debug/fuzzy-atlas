@@ -107,7 +107,7 @@
       </div>
       <div id="messages">
         <div class="empty">
-          <p>Ask about this page, or anything else.</p>
+          <p>Ask about anything in your browser: this page, your other tabs, ChatGPT, or what we talked about before.</p>
           <div class="suggest">
             <button class="chip" data-prompt="Summarize this page">Summarize this page</button>
             <button class="chip" data-prompt="What are the key points on this page?">Key points</button>
@@ -120,7 +120,7 @@
         <textarea id="sb-input" rows="1" placeholder="Ask anything"></textarea>
         <div class="composer-row">
           <div class="chips">
-            <button type="button" class="chip toggle on" id="page-toggle" title="Let the AI read the page you're on">📄 This page</button>
+            <button type="button" class="chip toggle on" id="page-toggle" title="Let the AI see what's in your browser">📄 This page</button>
             <button type="button" class="chip toggle" id="agent-toggle" title="Let the AI click and type in the browser for you">🤖 Agent</button>
           </div>
           <button type="submit" class="send-btn" id="sb-send" title="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
@@ -317,9 +317,14 @@
             </select>
           </label>
           <button class="small" id="clear-history">Clear browsing history</button>
-          <h3>Browser memories</h3>
-          <label class="row check"><input type="checkbox" id="s-memories" /> Remember pages I visit so the AI can use them later</label>
-          <p class="hint">Memories are stored only on this computer. When on, relevant pages you visited are shared with the AI as context when you chat.</p>
+          <h3>What Ask AI can see</h3>
+          <label class="row">Ask AI can see
+            <select id="s-ai-sees"><option value="all">Everything in the browser</option><option value="page">Only the page I'm on</option></select>
+          </label>
+          <p class="hint">"Everything" means every open tab, a picture of what's on screen, both sides of split view, your side panels (like ChatGPT or WhatsApp), downloads and recent pages. It's sent to your AI service only when you ask it something, and you can switch it off for one question with the 👁 button. Sign-in, payment and banking pages are never read.</p>
+          <h3>Memory</h3>
+          <label class="row check"><input type="checkbox" id="s-memories" /> Remember what Ask AI sees and what we talk about</label>
+          <p class="hint">Short notes, saved only on this computer. Ask AI uses them to remember things from earlier. Sign-in, payment and banking pages are never remembered. Delete any note below.</p>
           <div id="mem-list"></div>
           <button class="small danger" id="mem-clear">Delete all memories</button>
           <h3>User count</h3>

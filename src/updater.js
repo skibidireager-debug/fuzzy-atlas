@@ -126,17 +126,23 @@ open ${B}
       await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
       child.unref();
     } else if (process.platform === 'win32') {
-      const exe = process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe');
+      const portable = process.env.PORTABLE_EXECUTABLE_FILE; // only the old portable builds (0.8.1 and earlier)
+      const logDir = app.getPath('logs');
+      fs.mkdirSync(logDir, { recursive: true });
+      const log = path.join(logDir, 'update.log');
       const script = path.join(dir, 'swap.cmd');
+      // Wait for Fuzzy Atlas to close, then run the new installer silently; it reopens the app when done.
+      // (An old portable copy is replaced by the installer, which then installs Fuzzy Atlas properly.)
       fs.writeFileSync(script, `@echo off\r
+echo === Fuzzy Atlas update to ${latest.version} %date% %time% >> "${log}"\r
 :wait\r
 tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r
-timeout /t 1 /nobreak >nul\r
-set n=0\r
-:mv\r
-move /y "${file}" "${exe}" >nul 2>nul || (set /a n+=1 & timeout /t 1 /nobreak >nul & if %n% lss 30 goto mv)\r
-start "" "${exe}"\r
-`);
+timeout /t 2 /nobreak >nul\r
+${portable ? `move /y "${file}" "${portable}" >nul 2>nul\r
+start "" "${portable}"\r
+` : `"${file}" /S --force-run\r
+if errorlevel 1 (echo FAILED: the installer stopped with error %errorlevel% >> "${log}") else (echo OK: updated >> "${log}")\r
+`}`);
       spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else {
       shell.showItemInFolder(file);

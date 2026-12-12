@@ -41,7 +41,7 @@ const DEFAULT_SETTINGS = {
   clock24h: false,
   showHomeButton: true,
   showRail: true,                  // pinned-sites sidebar on the left
-  panels: ['whatsapp', 'discord', 'ytmusic', 'notes', 'downloads'], // side panels shown in the sidebar
+  panels: ['chatgpt', 'claude', 'whatsapp', 'discord', 'ytmusic', 'notes', 'downloads'], // side panels shown in the sidebar
   quickNotes: '',                  // the Quick notes panel
   adblock: true,                   // block ads and trackers
   adblockAllow: [],                // websites where ads are allowed
@@ -91,7 +91,8 @@ const DEFAULT_SETTINGS = {
   customInstructions: '',          // extra instructions for the AI (tone, language, etc.)
   searchEngine: 'https://www.google.com/search?q=%s',
   homePage: 'atlas://newtab',
-  memoriesEnabled: false,          // opt-in, like Atlas
+  memoriesEnabled: true,           // remember what Ask AI sees (stored on this computer only)
+  aiSees: 'all',                   // 'all' = everything in the browser, 'page' = only the page in front
   agentMaxSteps: 25,
   // admin panel switches
   featAI: true,            // AI button and sidebar
@@ -150,7 +151,8 @@ const settings = {
 const memories = {
   list() { return readJson('memories.json', []); },
   add(entry) {
-    const list = this.list().filter((m) => m.url !== entry.url);
+    // one note per page (the newest); conversation notes are all kept
+    const list = entry.type === 'chat' ? this.list() : this.list().filter((m) => m.type === 'chat' || m.url !== entry.url);
     list.unshift({ ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), time: Date.now() });
     writeJson('memories.json', list.slice(0, 500));
   },
@@ -158,9 +160,12 @@ const memories = {
   clear() { writeJson('memories.json', []); },
   // Very simple keyword match to find pages related to a question.
   relevant(query, n = 5) {
+    const all = this.list();
     const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
-    if (!words.length) return [];
-    return this.list()
+    // the last few things are always useful ("what was I looking at?")
+    const recent = all.slice(0, 3);
+    if (!words.length) return recent;
+    const hits = all
       .map((m) => {
         const hay = (m.title + ' ' + m.snippet + ' ' + m.url).toLowerCase();
         return { m, score: words.reduce((a, w) => a + (hay.includes(w) ? 1 : 0), 0) };
@@ -169,6 +174,7 @@ const memories = {
       .sort((a, b) => b.score - a.score)
       .slice(0, n)
       .map((x) => x.m);
+    return [...hits, ...recent.filter((r) => !hits.includes(r))];
   },
 };
 

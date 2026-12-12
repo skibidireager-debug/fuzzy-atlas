@@ -105,9 +105,25 @@ async function withCurrentModel(run) {
   }
 }
 
-/** Streams a chat reply. messages: [{role:'user'|'assistant', content:string}] */
-async function chatStreamOnce({ system, messages, onDelta, signal }) {
+// Attach pictures (data: URLs) to the last user message, in each company's format.
+function withImages(provider, messages, images) {
+  if (!images?.length) return messages;
+  const out = messages.slice();
+  const last = out[out.length - 1];
+  if (!last || last.role !== 'user') return messages;
+  const text = { type: 'text', text: String(last.content) };
+  const pics = images.map((url) => provider === 'anthropic'
+    ? { type: 'image', source: { type: 'base64', media_type: url.slice(5, url.indexOf(';')), data: url.slice(url.indexOf(',') + 1) } }
+    : { type: 'image_url', image_url: { url } });
+  out[out.length - 1] = { role: 'user', content: provider === 'anthropic' ? [...pics, text] : [text, ...pics] };
+  return out;
+}
+const cantSee = (e) => /^(400|404|415|422): /.test(e.message) && /(image|vision|multimodal|multi-modal|content.?type|does not support|not supported)/i.test(e.message);
+
+/** Streams a chat reply. messages: [{role:'user'|'assistant', content:string}]; images: optional data: URLs */
+async function chatStreamOnce({ system, messages, onDelta, signal, images }) {
   const { provider, key, model, base } = config();
+  messages = withImages(provider, messages, images);
   if (provider !== 'anthropic') {
     const res = await call(`${base}/chat/completions`, {
       method: 'POST', signal, headers: headers(provider, key),
@@ -174,7 +190,13 @@ async function listModels(provider) {
   return ids.sort().reverse();
 }
 
-const chatStream = (o) => withCurrentModel(() => chatStreamOnce(o));
+// If the model can't look at pictures, ask again with just the text.
+const chatStream = (o) => withCurrentModel(async () => {
+  try { return await chatStreamOnce(o); } catch (e) {
+    if (!o.images?.length || !cantSee(e)) throw e;
+    return chatStreamOnce({ ...o, images: null });
+  }
+});
 const chatJSON = (o) => withCurrentModel(() => chatJSONOnce(o));
 // Tells the caller once if the model was swapped for a newer one.
 function takeSwitch() { const s = switched; switched = null; return s; }
