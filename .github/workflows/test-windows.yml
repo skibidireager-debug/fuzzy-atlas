@@ -20,8 +20,22 @@ jobs:
           Get-ChildItem dist -Filter *.exe | Format-Table Name, Length
           $exe = Get-ChildItem dist -Filter 'Fuzzy-Atlas-*-Windows.exe' | Select-Object -First 1
           Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait
-          $app = "$env:LOCALAPPDATA\Programs\Fuzzy Atlas\Fuzzy Atlas.exe"
-          if (!(Test-Path $app)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 | Format-Table FullName; throw "not installed" }
+          $app = "$env:LOCALAPPDATA\Programs\fuzzy-atlas\Fuzzy Atlas.exe"
+          if (!(Test-Path $app)) { throw "not installed" }
           Write-Host "INSTALLED OK: $app"
-          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter '*Fuzzy*' | Format-Table Name
-          Get-ChildItem "$env:USERPROFILE\Desktop" -Filter '*Fuzzy*' | Format-Table Name
+          $sm = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter '*Fuzzy*'
+          $dt = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter '*Fuzzy*'
+          Write-Host "START MENU: $($sm.Name)  DESKTOP: $($dt.Name)"
+          $p = Start-Process -FilePath $app -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "app closed by itself (exit $($p.ExitCode))" }
+          Write-Host "APP RUNNING OK after 15s"
+          Get-Process | Where-Object { $_.Path -like '*fuzzy-atlas*' } | Stop-Process -Force
+          Start-Sleep 3
+          (Get-Item $app).LastWriteTime | Out-Null
+          Start-Process -FilePath $exe.FullName -ArgumentList '/S','--force-run' -Wait
+          Start-Sleep 8
+          $again = Get-Process | Where-Object { $_.Path -like '*fuzzy-atlas*' }
+          Write-Host "SILENT UPDATE OK, reopened by itself: $([bool]$again)"
+          if (!(Test-Path $app)) { throw "missing after update" }
+          $again | Stop-Process -Force
