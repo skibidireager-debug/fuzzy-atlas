@@ -13,6 +13,7 @@
       <button id="newtab-btn" class="icon-btn" title="New tab (Ctrl/Cmd+T)">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
       </button>
+      <button id="organize-btn" class="icon-btn" title="Sort my tabs into groups (AI)"><svg viewBox="0 0 24 24"><path d="M4 6h7M4 12h11M4 18h7"/><path d="M18 3l.9 2.1L21 6l-2.1.9L18 9l-.9-2.1L15 6l2.1-.9z"/></svg></button>
     </div>
     <div id="navbar">
       <button id="back" class="icon-btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -23,6 +24,12 @@
         <input id="address" spellcheck="false" autocomplete="off" placeholder="Search or type a web address" />
         <div id="omni" class="hidden"></div>
       </form>
+      <span id="toast" class="toast-pill hidden"></span>
+      <button id="tr-offer" class="pill-btn tr hidden" title="Translate this page"><span class="tr-ic">文A</span> <span id="tr-text">Translate</span><i id="tr-x" title="Not now">×</i></button>
+      <button id="pip-btn" class="icon-btn hidden" title="Pop out video"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" class="fill"/></svg></button>
+      <button id="shield-btn" class="icon-btn shield" title="Ad blocker"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><b id="shield-count"></b></button>
+      <button id="split-btn" class="icon-btn" title="Split view: two sites side by side"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button>
+      <button id="shot-btn" class="icon-btn" title="Screenshot (Ctrl/Cmd+Shift+S)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
       <button id="update-btn" class="pill-btn update hidden" title="A new version of Fuzzy Atlas is ready">✨ <span>Update</span></button>
       <button id="ask-btn" class="pill-btn" title="Open the AI sidebar (Ctrl/Cmd+E)">
         <span class="logo-dot"></span> Ask
@@ -40,8 +47,33 @@
       <div class="rail-sep"></div>
       <div id="rail-pins"></div>
       <button id="rail-add" class="rail-btn rail-add" title="Pin this page"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Pin this page</span></button>
+      <div class="rail-sep" id="rail-panels-sep"></div>
+      <div id="rail-panels"></div>
     </nav>
+    <aside id="panel" class="hidden">
+      <div class="panel-head">
+        <span id="panel-title"></span>
+        <div class="panel-acts">
+          <button id="pn-back" class="icon-btn web-only" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <button id="pn-reload" class="icon-btn web-only" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+          <button id="pn-tab" class="icon-btn web-only" title="Open in a tab"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
+          <button id="pn-close" class="icon-btn" title="Close panel"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <div id="panel-body">
+        <div id="pn-notes" class="pn-page hidden">
+          <textarea id="notes-text" placeholder="Type anything. Your notes save by themselves."></textarea>
+          <div class="pn-row"><button class="small" id="notes-page">+ Add this page</button><button class="small" id="notes-copy">Copy all</button><span id="notes-saved" class="hint"></span></div>
+        </div>
+        <div id="pn-downloads" class="pn-page hidden">
+          <div class="pn-row"><button class="small" id="dl-folder">Open Downloads folder</button><button class="small" id="dl-clear">Clear finished</button></div>
+          <div id="dl-list"></div>
+        </div>
+        <div id="pn-loading" class="pn-page hidden"><span class="spinner"></span></div>
+      </div>
+    </aside>
     <div id="content">
+      <div id="split-bar" class="hidden"><i class="l"></i><i class="r"></i></div>
       <section id="newtab" class="hidden">
         <div id="wall"></div>
         <div class="nt-inner">
@@ -107,6 +139,7 @@
         <button class="mtab" data-sec="sec-wall">Wallpaper</button>
         <button class="mtab" data-sec="sec-newtab">New tab</button>
         <button class="mtab" data-sec="sec-privacy">Browsing &amp; privacy</button>
+        <button class="mtab" data-sec="sec-tools">Tools</button>
         <button class="mtab" data-sec="sec-extras">Extras</button>
       </nav>
       <div class="modal-body">
@@ -296,6 +329,26 @@
           <p class="hint">You have Fuzzy Atlas <b id="app-version"></b>. It checks for new versions by itself.</p>
           <button class="small" id="check-update">Check for updates</button> <span id="update-status" class="hint"></span>
         </section>
+        <section id="sec-tools" class="sec hidden">
+          <h3>Ad blocker</h3>
+          <label class="row check"><input type="checkbox" id="s-adblock" /> Block ads and trackers on websites</label>
+          <p class="hint">Uses the same lists as uBlock and Ghostery. Turn it off for one site from the shield button next to the address bar.</p>
+          <h3>Sleeping tabs</h3>
+          <label class="row">Put tabs I'm not using to sleep after
+            <select id="s-sleep"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select>
+          </label>
+          <p class="hint">Sleeping tabs use no memory or battery. They wake up when you click them. Tabs playing sound never sleep.</p>
+          <h3>Translate</h3>
+          <label class="row check"><input type="checkbox" id="s-offer-tr" /> Offer to translate pages in other languages</label>
+          <label class="row">Translate into
+            <select id="s-tr-to">
+              <option value="">My computer's language</option><option value="en">English</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="nl">Dutch</option><option value="pl">Polish</option><option value="tr">Turkish</option><option value="ru">Russian</option><option value="uk">Ukrainian</option><option value="ar">Arabic</option><option value="hi">Hindi</option><option value="zh-CN">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option>
+            </select>
+          </label>
+          <h3>Sidebar panels</h3>
+          <p class="hint">Apps that open beside any page. They stay signed in and keep playing music while you browse.</p>
+          <div id="s-panels" class="panel-picks"></div>
+        </section>
         <section id="sec-extras" class="sec hidden">
           <label class="row">When Fuzzy Atlas opens
             <select id="s-startup"><option value="newtab">Show a new tab</option><option value="restore">Reopen the tabs I had open</option></select>
@@ -385,6 +438,21 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <div id="shot" class="hidden">
+    <div class="shot-bar">
+      <b>📸 Screenshot</b>
+      <span class="hint" id="shot-hint">Drag to pick an area, or keep the whole picture.</span>
+      <div class="shot-acts">
+        <button class="small" id="shot-visible">Visible part</button>
+        <button class="small" id="shot-full">Whole page</button>
+        <button class="small primary" id="shot-copy">Copy</button>
+        <button class="small primary" id="shot-save">Save…</button>
+        <button class="small" id="shot-close">Close</button>
+      </div>
+    </div>
+    <div id="shot-stage"><div id="shot-wrap"><img id="shot-img" alt="" /><div id="shot-sel" class="hidden"></div></div></div>
   </div>
 
   <div id="auth" class="hidden">

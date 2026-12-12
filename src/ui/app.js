@@ -40,6 +40,7 @@ function renderRail(s = settings) {
     const h = hostOf(p.url);
     return `<a href="#" class="rail-pin${h && h === cur ? ' on' : ''}" data-i="${i}" title="${escapeHtml(p.title)}"><span class="rp-icon"><img src="https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(h)}" alt=""><b>${escapeHtml((p.title || h || '?')[0].toUpperCase())}</b></span><span class="rp-name">${escapeHtml(p.title)}</span><button class="rail-x" data-del="${i}" title="Unpin">×</button></a>`;
   }).join('');
+  renderPanels();
   setTimeout(sendLayout, 30);
 }
 $('rail-pins').onclick = async (e) => {
@@ -69,6 +70,7 @@ M.onTabs((s) => {
   const prevActive = state.activeId;
   state = s;
   renderTabs();
+  renderTools();
   const t = activeTab();
   if (!t) return;
   if (document.activeElement !== $('address')) $('address').value = displayUrl(t.url);
@@ -87,18 +89,36 @@ const activeTab = () => state.tabs.find((t) => t.id === state.activeId);
 
 const seenTabs = new Set();
 let lastActive = null;
+const collapsed = new Set(); // names of tab groups folded shut
 function renderTabs() {
   const box = $('tabs');
   box.innerHTML = '';
+  let prevGroup = null;
   for (const t of state.tabs) {
+    const g = t.group;
+    if (g && g.name !== prevGroup) {
+      const chip = document.createElement('button');
+      chip.className = `tab-group g-${g.color}` + (collapsed.has(g.name) ? ' folded' : '');
+      const n = state.tabs.filter((x) => x.group?.name === g.name).length;
+      chip.textContent = collapsed.has(g.name) ? `${g.name} · ${n}` : g.name;
+      chip.title = collapsed.has(g.name) ? 'Show these tabs' : 'Fold these tabs away';
+      chip.onclick = () => { if (collapsed.has(g.name)) collapsed.delete(g.name); else collapsed.add(g.name); renderTabs(); };
+      box.appendChild(chip);
+    }
+    prevGroup = g ? g.name : null;
+    if (g && collapsed.has(g.name) && t.id !== state.activeId) continue;
     const el = document.createElement('div');
-    el.className = 'tab' + (t.id === state.activeId ? ' active' : '');
+    const inSplit = state.split && (t.id === state.split.left || t.id === state.split.right);
+    el.className = 'tab' + (t.id === state.activeId ? ' active' : '') + (g ? ` grouped g-${g.color}` : '') + (t.asleep ? ' asleep' : '') + (inSplit ? ' in-split' : '');
+    el.oncontextmenu = (e) => { e.preventDefault(); M.tabMenu(t.id); };
+    if (t.asleep) el.title = 'Sleeping to save memory. Click to wake it up.';
     if (!seenTabs.has(t.id)) { el.classList.add('tab-enter'); seenTabs.add(t.id); }
     else if (t.id === state.activeId && lastActive !== t.id) el.classList.add('tab-switch');
     const icon = t.loading ? '<span class="spinner"></span>'
       : t.favicon ? `<img src="${escapeHtml(t.favicon)}">`
       : '<span class="logo-dot small"></span>';
-    el.innerHTML = `${icon}<span class="tab-title">${escapeHtml(t.title)}</span><button class="tab-close" title="Close tab">×</button>`;
+    const extra = (t.media ? '<span class="tab-sound" title="Playing sound">🔊</span>' : '') + (inSplit ? '<span class="tab-split" title="In split view">◫</span>' : '');
+    el.innerHTML = `${icon}<span class="tab-title">${escapeHtml(t.title)}</span>${extra}<button class="tab-close" title="Close tab">×</button>`;
     el.onmousedown = (e) => { if (e.button === 1) { e.preventDefault(); M.closeTab(t.id); } };
     el.onclick = (e) => { if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else M.activateTab(t.id); };
     box.appendChild(el);
@@ -873,6 +893,7 @@ async function openSettings() {
   $('s-search').value = settings.searchEngine;
   $('s-steps').value = settings.agentMaxSteps;
   $('s-memories').checked = settings.memoriesEnabled;
+  toolsToForm();
   $('s-share').checked = !!settings.shareUsage;
   $('s-theme').value = settings.theme;
   $('s-accent').value = settings.accent;
@@ -991,6 +1012,7 @@ async function saveSettings() {
     agentMaxSteps: Math.max(1, Math.min(100, Number($('s-steps').value) || 25)),
     memoriesEnabled: $('s-memories').checked, shareUsage: $('s-share').checked,
     ...lookFromForm(),
+    ...toolsFromForm(),
   };
   for (const p of ['openai', 'anthropic', 'gemini', 'ollama']) {
     const v = $(`s-${p}-model`).value.trim();
@@ -1002,6 +1024,8 @@ async function saveSettings() {
   }
   settings = await M.setSettings(patch);
   updateBadge();
+  if (panelId && !(settings.panels || []).includes(panelId)) setPanel(null);
+  renderRail(); renderTools();
 }
 $('s-save').onclick = async () => { await saveSettings(); closeSettings(); refreshProfile(); };
 
@@ -1034,6 +1058,245 @@ document.addEventListener('keydown', (e) => {
   await initAccount();
   if (!settings.onboarded && !authOpen) setTimeout(startOnboarding, 300);
 })();
+
+
+// ---------- little messages in the toolbar ----------
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4500);
+}
+M.onEvent('toast', toast);
+
+// ---------- toolbar tools: ad blocker, split view, video pop-out, translate ----------
+$('organize-btn').onclick = () => M.command('organize-tabs');
+$('split-btn').onclick = () => M.splitMenu();
+$('shield-btn').onclick = () => M.adblockMenu();
+$('pip-btn').onclick = () => M.command('pip');
+$('shot-btn').onclick = () => startShot();
+M.onEvent('settings-changed', async () => { settings = await M.getSettings(); renderTools(); });
+
+let trOffer = null; // { tabId, lang, to }
+const langName = (code) => { try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(code); } catch { return code; } };
+M.onEvent('translate-offer', (o) => { trOffer = o; renderTools(); });
+$('tr-offer').onclick = (e) => {
+  if (e.target.id === 'tr-x') { e.stopPropagation(); trOffer = null; $('tr-offer').classList.add('hidden'); return; }
+  trOffer = null;
+  M.translate();
+};
+function renderTools() {
+  const t = activeTab();
+  if (!t) return;
+  $('pip-btn').classList.toggle('hidden', !t.media);
+  const ad = settings.adblock !== false;
+  $('shield-btn').classList.toggle('off', !ad);
+  $('shield-count').textContent = ad && t.blocked ? (t.blocked > 99 ? '99+' : String(t.blocked)) : '';
+  $('shield-btn').title = ad ? `Ad blocker: ${t.blocked || 0} blocked on this page` : 'Ad blocker is off';
+  $('split-btn').classList.toggle('on', !!state.split);
+  $('split-btn').title = state.split ? 'Close split view' : 'Split view: two sites side by side';
+  const sb = $('split-bar');
+  sb.classList.toggle('hidden', !state.split);
+  sb.classList.toggle('right', !!state.split && state.activeId === state.split.right);
+  const tr = $('tr-offer');
+  if (/\.translate\.goog\//.test(t.url)) { $('tr-text').textContent = 'Show original'; tr.classList.remove('hidden'); $('tr-x').classList.add('hidden'); }
+  else if (trOffer && trOffer.tabId === t.id) { $('tr-text').textContent = `Translate from ${langName(trOffer.lang)}`; tr.classList.remove('hidden'); $('tr-x').classList.remove('hidden'); }
+  else tr.classList.add('hidden');
+}
+
+// ---------- side panels: messengers, music, quick notes, downloads ----------
+const PANEL_ICON = {
+  notes: '<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>',
+  downloads: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+};
+const PANELS = {
+  whatsapp: { name: 'WhatsApp', site: 'web.whatsapp.com', kind: 'Messengers' },
+  discord: { name: 'Discord', site: 'discord.com', kind: 'Messengers' },
+  telegram: { name: 'Telegram', site: 'web.telegram.org', kind: 'Messengers' },
+  messenger: { name: 'Messenger', site: 'messenger.com', kind: 'Messengers' },
+  ytmusic: { name: 'YouTube Music', site: 'music.youtube.com', kind: 'Music' },
+  soundcloud: { name: 'SoundCloud', site: 'soundcloud.com', kind: 'Music' },
+  notes: { name: 'Quick notes', builtin: true, kind: 'Tools' },
+  downloads: { name: 'Downloads', builtin: true, kind: 'Tools' },
+};
+let panelId = null;
+const panelBadge = {}, panelPlaying = {};
+let dlList = [];
+function panelIcon(id) {
+  const p = PANELS[id];
+  if (p.builtin) return PANEL_ICON[id];
+  return `<img src="https://www.google.com/s2/favicons?sz=64&domain=${p.site}" alt=""><b>${p.name[0]}</b>`;
+}
+function renderPanels() {
+  const ids = (settings.panels || []).filter((id) => PANELS[id]);
+  $('rail-panels-sep').classList.toggle('hidden', !ids.length);
+  const busy = dlList.filter((d) => d.state === 'progressing').length;
+  $('rail-panels').innerHTML = ids.map((id) => {
+    const n = id === 'downloads' ? busy : panelBadge[id] || 0;
+    return `<button class="rail-pin rail-panel${id === panelId ? ' on' : ''}" data-p="${id}" title="${escapeHtml(PANELS[id].name)}"><span class="rp-icon">${panelIcon(id)}</span><span class="rp-name">${escapeHtml(PANELS[id].name)}</span>${n ? `<i class="rp-badge">${n > 99 ? '99+' : n}</i>` : ''}${panelPlaying[id] ? '<i class="rp-playing" title="Playing"><s></s><s></s><s></s></i>' : ''}</button>`;
+  }).join('');
+}
+$('rail-panels').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) setPanel(b.dataset.p === panelId ? null : b.dataset.p); };
+function setPanel(id) {
+  panelId = PANELS[id] ? id : null;
+  const p = PANELS[panelId];
+  $('panel').classList.toggle('hidden', !p);
+  if (p) {
+    $('panel-title').innerHTML = `<span class="rp-icon">${panelIcon(panelId)}</span> ${escapeHtml(p.name)}`;
+    $('panel').classList.toggle('web', !p.builtin);
+    $('pn-notes').classList.toggle('hidden', panelId !== 'notes');
+    $('pn-downloads').classList.toggle('hidden', panelId !== 'downloads');
+    $('pn-loading').classList.toggle('hidden', !!p.builtin);
+    if (panelId === 'notes') { $('notes-text').value = settings.quickNotes || ''; setTimeout(() => $('notes-text').focus(), 50); }
+    if (panelId === 'downloads') M.downloads.list().then((l) => { dlList = l; renderDownloads(); });
+  }
+  M.panel.open(p && !p.builtin ? panelId : null);
+  renderPanels();
+  setTimeout(() => { sendLayout(); sendPanelBounds(); }, 30);
+}
+function sendPanelBounds() {
+  const web = panelId && !PANELS[panelId].builtin;
+  const r = $('panel-body').getBoundingClientRect();
+  M.panel.bounds(web ? { x: r.left, y: r.top, width: r.width, height: r.height } : { x: 0, y: 0, width: 0, height: 0 });
+}
+new ResizeObserver(sendPanelBounds).observe($('panel-body'));
+window.addEventListener('resize', sendPanelBounds);
+$('pn-close').onclick = () => setPanel(null);
+$('pn-reload').onclick = () => M.panel.cmd(panelId, 'reload');
+$('pn-back').onclick = () => M.panel.cmd(panelId, 'back');
+$('pn-tab').onclick = () => M.panel.cmd(panelId, 'tab');
+M.onEvent('panel-badge', ({ id, n }) => { panelBadge[id] = n; renderPanels(); });
+M.onEvent('panel-playing', ({ id, playing }) => { panelPlaying[id] = playing; renderPanels(); });
+
+// quick notes: saves itself as you type
+let notesTimer = null;
+$('notes-text').oninput = () => {
+  $('notes-saved').textContent = '';
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(async () => { settings = await M.setSettings({ quickNotes: $('notes-text').value }); $('notes-saved').textContent = 'Saved'; }, 500);
+};
+$('notes-page').onclick = () => {
+  const t = activeTab();
+  if (!t || !/^https?:/.test(t.url)) return;
+  const ta = $('notes-text');
+  ta.value = (ta.value && !ta.value.endsWith('\n') ? ta.value + '\n' : ta.value) + `• ${t.title} — ${t.url}\n`;
+  ta.oninput();
+};
+$('notes-copy').onclick = () => {
+  const ta = $('notes-text'); ta.select(); document.execCommand('copy'); ta.setSelectionRange(ta.value.length, ta.value.length);
+  $('notes-saved').textContent = 'Copied';
+};
+
+// downloads
+const dlBytes = (n) => (!n ? '0 B' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB');
+function dlStatus(d) {
+  if (d.state === 'progressing') return d.paused ? `Paused · ${dlBytes(d.received)} of ${dlBytes(d.total)}` : d.total ? `${dlBytes(d.received)} of ${dlBytes(d.total)}` : dlBytes(d.received);
+  return { completed: dlBytes(d.total || d.received), cancelled: 'Cancelled', interrupted: 'Failed', removed: 'File moved or deleted' }[d.state] || d.state;
+}
+function renderDownloads() {
+  renderPanels();
+  if (panelId !== 'downloads') return;
+  $('dl-list').innerHTML = dlList.length ? dlList.map((d) => {
+    const pct = d.total ? Math.round((d.received / d.total) * 100) : 0;
+    const prog = d.state === 'progressing';
+    const ext = (d.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+    return `<div class="dl ${d.state}" data-id="${d.id}">
+      <span class="dl-ic">${escapeHtml(ext || 'FILE')}</span>
+      <div class="dl-main">
+        <a href="#" class="dl-name" data-act="${d.state === 'completed' ? 'open' : ''}" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}</a>
+        ${prog ? `<div class="dl-bar"><i style="width:${pct}%"></i></div>` : ''}
+        <span class="dl-st">${escapeHtml(dlStatus(d))}</span>
+      </div>
+      <div class="dl-acts">
+        ${prog ? `<button class="icon-btn" data-act="${d.paused ? 'resume' : 'pause'}" title="${d.paused ? 'Resume' : 'Pause'}">${d.paused ? '▶' : '❚❚'}</button><button class="icon-btn" data-act="cancel" title="Cancel">×</button>`
+          : `${d.state === 'completed' ? '<button class="icon-btn" data-act="show" title="Show in folder">📂</button>' : ''}<button class="icon-btn" data-act="remove" title="Remove from list">×</button>`}
+      </div>
+    </div>`;
+  }).join('') : '<p class="hint dl-empty">Nothing downloaded yet. Files you download appear here and go to your Downloads folder.</p>';
+}
+$('dl-list').onclick = async (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || !b.dataset.act) return;
+  e.preventDefault();
+  dlList = await M.downloads.act(Number(b.closest('.dl').dataset.id), b.dataset.act);
+  renderDownloads();
+};
+$('dl-clear').onclick = async () => { dlList = await M.downloads.clear(); renderDownloads(); };
+$('dl-folder').onclick = () => M.downloads.act(0, 'folder');
+M.onEvent('downloads', (l) => {
+  const started = l.length > dlList.length && l[0]?.state === 'progressing';
+  dlList = l; renderDownloads();
+  if (started) toast(`Downloading ${l[0].name}…`);
+});
+M.downloads.list().then((l) => { dlList = l; renderPanels(); }).catch(() => {});
+
+// settings > Tools: which panels show in the sidebar
+function renderPanelPicks() {
+  const on = new Set(settings.panels || []);
+  const kinds = [...new Set(Object.values(PANELS).map((p) => p.kind))];
+  $('s-panels').innerHTML = kinds.map((k) => `<div class="pp-kind"><b>${k}</b>${Object.entries(PANELS).filter(([, p]) => p.kind === k)
+    .map(([id, p]) => `<label class="pp"><input type="checkbox" value="${id}"${on.has(id) ? ' checked' : ''}><span class="rp-icon">${panelIcon(id)}</span>${escapeHtml(p.name)}</label>`).join('')}</div>`).join('');
+}
+function toolsFromForm() {
+  return {
+    adblock: $('s-adblock').checked,
+    sleepTabsAfter: Number($('s-sleep').value) || 0,
+    offerTranslate: $('s-offer-tr').checked,
+    translateTo: $('s-tr-to').value,
+    panels: [...$('s-panels').querySelectorAll('input:checked')].map((i) => i.value),
+  };
+}
+function toolsToForm() {
+  $('s-adblock').checked = settings.adblock !== false;
+  $('s-sleep').value = String(settings.sleepTabsAfter ?? 30);
+  $('s-offer-tr').checked = settings.offerTranslate !== false;
+  $('s-tr-to').value = settings.translateTo || '';
+  renderPanelPicks();
+}
+
+// ---------- screenshots ----------
+let shotData = null, shotSel = null;
+M.onEvent('screenshot-start', () => startShot());
+async function startShot(kind = 'visible') {
+  if (!$('shot').classList.contains('hidden')) M.overlay(false); // show the page again so it can be captured
+  try {
+    await new Promise((r) => setTimeout(r, kind === 'visible' ? 0 : 120));
+    shotData = await M.shot.capture(kind);
+  } catch (e) { toast(cleanErr(e)); if (!$('shot').classList.contains('hidden')) M.overlay(true); return; }
+  shotSel = null;
+  $('shot-sel').classList.add('hidden');
+  $('shot-img').src = shotData;
+  $('shot-hint').textContent = kind === 'full' ? 'Whole page. Drag to pick an area, or keep it all.' : 'Drag to pick an area, or keep the whole picture.';
+  $('shot').classList.remove('hidden');
+  M.overlay(true);
+}
+function closeShot() { $('shot').classList.add('hidden'); shotData = null; M.overlay(false); }
+$('shot-close').onclick = closeShot;
+$('shot-visible').onclick = () => startShot('visible');
+$('shot-full').onclick = () => startShot('full');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('shot').classList.contains('hidden')) closeShot(); });
+(() => {
+  const wrap = $('shot-wrap'); let start = null;
+  const pos = (e) => { const r = $('shot-img').getBoundingClientRect(); return { x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top)) }; };
+  wrap.onmousedown = (e) => { e.preventDefault(); start = pos(e); shotSel = null; };
+  window.addEventListener('mousemove', (e) => {
+    if (!start) return;
+    const p = pos(e), x = Math.min(start.x, p.x), y = Math.min(start.y, p.y), w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
+    const el = $('shot-sel'); el.classList.toggle('hidden', w < 4 || h < 4);
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    shotSel = w >= 4 && h >= 4 ? { x, y, w, h } : null;
+  });
+  window.addEventListener('mouseup', () => { start = null; });
+})();
+function shotResult() {
+  if (!shotSel) return shotData;
+  const img = $('shot-img'), k = img.naturalWidth / img.getBoundingClientRect().width;
+  const c = document.createElement('canvas');
+  c.width = Math.round(shotSel.w * k); c.height = Math.round(shotSel.h * k);
+  c.getContext('2d').drawImage(img, shotSel.x * k, shotSel.y * k, c.width, c.height, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+}
+$('shot-copy').onclick = async () => { await M.shot.copy(shotResult()); $('shot-hint').textContent = '✓ Copied. Paste it anywhere.'; };
+$('shot-save').onclick = async () => { const f = await M.shot.save(shotResult()); if (f) $('shot-hint').textContent = '✓ Saved to ' + f; };
 
 // ---------- accounts (sign up / sign in) ----------
 let authMode = 'up', authOpen = false, acct = { enabled: false };

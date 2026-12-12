@@ -41,6 +41,14 @@ const DEFAULT_SETTINGS = {
   clock24h: false,
   showHomeButton: true,
   showRail: true,                  // pinned-sites sidebar on the left
+  panels: ['whatsapp', 'discord', 'ytmusic', 'notes', 'downloads'], // side panels shown in the sidebar
+  quickNotes: '',                  // the Quick notes panel
+  adblock: true,                   // block ads and trackers
+  adblockAllow: [],                // websites where ads are allowed
+  sleepTabsAfter: 30,              // minutes before an unused tab goes to sleep (0 = never)
+  offerTranslate: true,            // offer to translate pages in other languages
+  translateTo: '',                 // language to translate into ('' = the computer's language)
+  neverTranslate: [],              // languages never to offer translating
   railExpanded: false,             // show names next to the icons
   pinnedSites: [
     { title: 'YouTube', url: 'https://www.youtube.com' },
