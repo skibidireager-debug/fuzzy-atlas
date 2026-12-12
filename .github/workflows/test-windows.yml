@@ -1,0 +1,27 @@
+# Temporary: test-builds the Windows installer without publishing anything.
+name: Test Windows installer
+on:
+  push:
+    branches: [test-windows-installer]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build installer
+        shell: bash
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Install it silently and check it landed
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -Filter *.exe | Format-Table Name, Length
+          $exe = Get-ChildItem dist -Filter 'Fuzzy-Atlas-*-Windows.exe' | Select-Object -First 1
+          Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Fuzzy Atlas\Fuzzy Atlas.exe"
+          if (!(Test-Path $app)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 | Format-Table FullName; throw "not installed" }
+          Write-Host "INSTALLED OK: $app"
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter '*Fuzzy*' | Format-Table Name
+          Get-ChildItem "$env:USERPROFILE\Desktop" -Filter '*Fuzzy*' | Format-Table Name

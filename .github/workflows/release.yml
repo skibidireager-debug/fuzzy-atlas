@@ -69,9 +69,10 @@ jobs:
       - run: npm ci
       - name: Build app
         shell: bash
-        run: npx electron-builder --win portable --x64 --publish never '-c.portable.artifactName=Fuzzy-Atlas-${version}-Windows.exe'
+        # a real installer (installs per user, with shortcuts): a portable .exe runs from a temp folder that Windows deletes on close
+        run: npx electron-builder --win nsis --x64 --publish never
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: 'dist/*.exe' }
+        with: { name: windows, path: 'dist/Fuzzy-Atlas-*-Windows.exe' }
 
   release:
     needs: [check, mac, windows]
