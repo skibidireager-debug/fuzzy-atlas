@@ -70,8 +70,43 @@ async function readSSE(res, onEvent, signal) {
   }
 }
 
+// ---------- retired models ----------
+// AI companies retire model names (e.g. "gpt-5"). When that happens, pick the best model the key
+// can still use, save it, and try again once, instead of showing an error.
+const modelGone = (e) => /^(400|404): /.test(e.message) && /model/i.test(e.message)
+  && /(deprecat|retired|not (be )?found|does not exist|not exist|invalid|unknown|not supported|no longer)/i.test(e.message);
+const ver = (id) => (String(id).match(/(\d+)(?:[.-](\d+))?/) || []).slice(1).map((n) => Number(n) || 0);
+const newer = (a, b) => { const x = ver(a), y = ver(b); return (y[0] - x[0]) || (y[1] - x[1]); };
+const PREFER = {
+  // a good everyday model first, the expensive or tiny ones last
+  openai: [/^gpt-[\d.]+-sol$/, /^gpt-[\d.]+$/, /^gpt-[\d.]+-terra$/, /^gpt-[\d.]+-astra$/, /^gpt-[\d.]+-luna$/, /^gpt-[\d.]+-mini$/],
+  anthropic: [/^claude-sonnet-[\d-]+$/, /^claude-opus-[\d-]+$/, /^claude-haiku-[\d-]+$/, /^claude-/],
+  gemini: [/^gemini-[\d.]+-flash$/, /^gemini-[\d.]+-pro$/, /^gemini-[\d.]+-flash-lite$/, /^gemini-/],
+};
+function bestModel(provider, ids, old) {
+  const usable = ids.filter((id) => id !== old && !/(preview|exp|tts|audio|image|embed|search|realtime|transcribe|codex|cyber|instruct|\d{4}-\d{2}-\d{2}|\d{8})/i.test(id));
+  for (const re of PREFER[provider] || []) {
+    const hits = usable.filter((id) => re.test(id)).sort(newer);
+    if (hits.length) return hits[0];
+  }
+  return usable[0] || null;
+}
+let switched = null; // { provider, from, to }: the browser shows a note about it
+async function withCurrentModel(run) {
+  try { return await run(); } catch (e) {
+    const { provider, model } = config();
+    if (provider === 'ollama' || !modelGone(e)) throw e;
+    let next = null;
+    try { next = bestModel(provider, await listModels(provider), model); } catch {}
+    if (!next) throw new Error(`${e.message} Open Settings › AI, press "Load models" and pick another one.`);
+    settings.update({ [provider + 'Model']: next });
+    switched = { provider, from: model, to: next };
+    return run();
+  }
+}
+
 /** Streams a chat reply. messages: [{role:'user'|'assistant', content:string}] */
-async function chatStream({ system, messages, onDelta, signal }) {
+async function chatStreamOnce({ system, messages, onDelta, signal }) {
   const { provider, key, model, base } = config();
   if (provider !== 'anthropic') {
     const res = await call(`${base}/chat/completions`, {
@@ -97,7 +132,7 @@ async function chatStream({ system, messages, onDelta, signal }) {
 }
 
 /** One non-streamed reply, expected to be JSON. Used by agent mode. */
-async function chatJSON({ system, messages, signal }) {
+async function chatJSONOnce({ system, messages, signal }) {
   const { provider, key, model, base } = config();
   let text;
   if (provider !== 'anthropic') {
@@ -139,4 +174,9 @@ async function listModels(provider) {
   return ids.sort().reverse();
 }
 
-module.exports = { chatStream, chatJSON, listModels };
+const chatStream = (o) => withCurrentModel(() => chatStreamOnce(o));
+const chatJSON = (o) => withCurrentModel(() => chatJSONOnce(o));
+// Tells the caller once if the model was swapped for a newer one.
+function takeSwitch() { const s = switched; switched = null; return s; }
+
+module.exports = { chatStream, chatJSON, listModels, bestModel, takeSwitch };

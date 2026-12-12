@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS = {
   geminiModel: 'gemini-3.5-flash-lite', // free tier, about 500 requests a day
   ollamaModel: 'llama3.2',
   ollamaUrl: 'http://localhost:11434',
-  openaiModel: 'gpt-5',            // GUESS: change in Settings or press "Load models"
+  openaiModel: 'gpt-6.2-sol',      // OpenAI's recommended everyday model (Dec 2026); swapped automatically if retired
   anthropicModel: 'claude-opus-5-5',
   // Look and feel
   theme: 'system',                 // 'system' | 'light' | 'dark'

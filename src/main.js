@@ -4,7 +4,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const path = require('path');
 const { settings, memories, history, session, file: dataFile } = require('./store');
-const { chatStream, listModels } = require('./ai');
+const { chatStream, listModels, takeSwitch } = require('./ai');
 const { runAgent } = require('./agent');
 const updater = require('./updater');
 const admin = require('./admin');
@@ -356,6 +356,14 @@ async function offerTranslate(t, wc) {
   if (lang && /^[a-z]{2,3}$/.test(lang) && lang !== userLang() && !(settings.get().neverTranslate || []).includes(lang)) send('translate-offer', { tabId: t.id, lang, to: userLang() });
 }
 
+function noteModelSwitch() {
+  const sw = takeSwitch();
+  if (!sw) return;
+  admin.errors.add('ai', `${sw.from} was retired, switched to ${sw.to}`);
+  send('settings-changed');
+  send('toast', `${sw.from} was retired, so Fuzzy Atlas switched to ${sw.to}.`);
+}
+
 // ---------- AI tab organiser ----------
 async function organizeTabs() {
   const list = [...tabs.values()].filter((t) => /^https?:/.test(t.url)).map((t) => ({ id: t.id, title: t.title || t.url, url: t.url }));
@@ -364,6 +372,7 @@ async function organizeTabs() {
   const st = settings.get();
   const hasAI = st.featAI !== false && !!settings.key(st.provider);
   const { groups, by, error } = await organize(list, hasAI ? chatJSON : null);
+  noteModelSwitch();
   if (!groups.length) return send('toast', 'Your tabs are already tidy: no two are about the same thing.');
   for (const t of tabs.values()) t.group = null;
   const order = [];
@@ -520,6 +529,7 @@ async function handleChat({ reqId, messages, includePage, pageOverride }) {
     }
     admin.stats.count('aiMessages');
     await chatStream({ system, messages, signal: controller.signal, onDelta: (t) => send('chat-delta', { reqId, text: t }) });
+    noteModelSwitch();
     send('chat-done', { reqId, page: page ? { url: page.url, title: page.title } : null, memories: mems.length });
   } catch (e) {
     if (!controller.signal.aborted) admin.errors.add('ai', e.message);
