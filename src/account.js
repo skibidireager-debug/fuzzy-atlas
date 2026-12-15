@@ -135,7 +135,7 @@ async function refresh() {
   }
   return state();
 }
-function signOut() { clear(); return state(); }
+function signOut() { clear(); ownerProof = { uid: '', at: 0 }; return state(); }
 async function deleteAccount() {
   await api(auth('delete'), { idToken: await token() });
   clear();
@@ -147,19 +147,46 @@ function emailHash(email) {
 }
 // Only the owner's verified account opens the admin panel. Verified matters: otherwise someone
 // could make an account with the owner's email before the owner does.
+// Owner check, confirmed by Firebase: we swap the saved sign-in for a fresh one, and Google's
+// servers say whose account it is. A copied, edited or made-up sign-in file fails here, so only
+// someone who really signed in to the owner's account gets in. Checked again every time the
+// admin panel opens; the proof lasts 12 hours and is kept in memory only.
+let ownerProof = { uid: '', at: 0 };
+let ownerOffline = false; // the last check couldn't reach Firebase
+async function verifyOwner() {
+  if (!owner.uid) return isOwner();
+  const cur = load();
+  ownerProof = { uid: '', at: 0 };
+  ownerOffline = false;
+  if (!enabled() || !cur.refresh) return false;
+  let r;
+  try {
+    r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${cfg.apiKey}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(cur.refresh)}`,
+    });
+  } catch { ownerOffline = true; return false; } // offline: the admin panel needs the internet to check
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (r.status === 400 || r.status === 401) clear(); return false; }
+  store(j);
+  ownerProof = { uid: String(j.user_id || ''), at: Date.now() };
+  return isOwner();
+}
 function isOwner() {
   const cur = load();
+  // The owner is one exact Firebase account (its user ID). An ID isn't a password: it's safe in public code.
+  if (owner.uid) return !!cur.refresh && cur.localId === owner.uid && ownerProof.uid === owner.uid && Date.now() - ownerProof.at < 12 * 3600e3;
   if (!owner.emailHash || !cur.refresh || !cur.verified || !cur.email) return false;
   const a = Buffer.from(emailHash(cur.email), 'hex'), b = Buffer.from(owner.emailHash, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-const ownerConfigured = () => !!owner.emailHash;
+const ownerConfigured = () => !!(owner.uid || owner.emailHash);
 
 function state() {
   const cur = load();
-  return { enabled: enabled(), signedIn: !!cur.refresh, email: cur.email || '', name: cur.name || '', verified: !!cur.verified, owner: isOwner(), verifyError };
+  return { enabled: enabled(), signedIn: !!cur.refresh, email: cur.email || '', name: cur.name || '', verified: !!cur.verified, owner: isOwner(), verifyError, ownerOffline };
 }
 
 const uid = () => load().localId || '';
 
-module.exports = { token, uid, enabled, state, refresh, signUp, signIn, signOut, resetPassword, resendVerification, deleteAccount, isOwner, ownerConfigured };
+module.exports = { verifyOwner, token, uid, enabled, state, refresh, signUp, signIn, signOut, resetPassword, resendVerification, deleteAccount, isOwner, ownerConfigured };

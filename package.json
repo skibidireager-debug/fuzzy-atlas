@@ -1,7 +1,7 @@
 {
   "name": "fuzzy-atlas",
   "productName": "Fuzzy Atlas",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "An AI web browser with a built-in chat sidebar (ChatGPT or Claude).",
   "main": "src/main.js",
   "scripts": {
@@ -49,6 +49,7 @@
       "shortcutName": "Fuzzy Atlas",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
       "artifactName": "Fuzzy-Atlas-${version}-Windows.exe"
     },
     "directories": {
@@ -86,12 +87,7 @@
   "updateRepo": "skibidireager-debug/fuzzy-atlas",
   "repository": "https://github.com/skibidireager-debug/fuzzy-atlas",
   "owner": {
-    "salt": "a0bc9b19a6573db6cb1017b8da96e103",
-    "emailHash": "5e15d73283d343f576e42830d34f06f5ec13e0b6a36347696fd93fbf6a22be5a"
-  },
-  "ownerKey": {
-    "salt": "db605ffd4ffaf87e842293486c90d7c7",
-    "hash": "5e5c91f56cb2cdaf97038d50301f19dbb3cf3287f86cd076f7b427e48b410514"
+    "uid": "1L8ml9rwfNga3DcxYMmRMtgX7mm2"
   },
   "onlineStats": {
     "projectId": "fuzzy-atlas",
