@@ -72,6 +72,17 @@ contextBridge.exposeInMainWorld('fuzzy', {
   },
   openExternal: (url) => ipcRenderer.send('open-external', url),
   tabMenu: (id) => ipcRenderer.send('tab:menu', id),
+  chats: {
+    list: () => ipcRenderer.invoke('chats:list'),
+    get: (id) => ipcRenderer.invoke('chats:get', id),
+    put: (c) => ipcRenderer.invoke('chats:put', c),
+    rename: (id, title) => ipcRenderer.invoke('chats:rename', id, title),
+    remove: (id) => ipcRenderer.invoke('chats:remove', id),
+  },
+  sync: {
+    now: () => ipcRenderer.invoke('sync:now'),
+    state: () => ipcRenderer.invoke('sync:state'),
+  },
   openSplit: (other) => ipcRenderer.send('split:open', other),
   splitMenu: () => ipcRenderer.send('split:menu'),
   adblockMenu: () => ipcRenderer.send('adblock:menu'),

@@ -21,6 +21,7 @@ const dec = (t) => {
 };
 
 let s = null; // { localId, email, name, verified, refresh, idToken, expires }
+let verifyError = ''; // why the last verification email couldn't be sent
 function load() {
   if (s) return s;
   try { const j = JSON.parse(fs.readFileSync(file(), 'utf8')); s = { ...j, refresh: dec(j.refresh) }; } catch { s = {}; }
@@ -103,7 +104,8 @@ async function signUp(name, email, password) {
   const j = await api(auth('signUp'), { email, password, returnSecureToken: true });
   store(j, { name, verified: false });
   await api(auth('update'), { idToken: j.idToken, displayName: name, returnSecureToken: false }).catch(() => {});
-  await api(auth('sendOobCode'), { requestType: 'VERIFY_EMAIL', idToken: j.idToken }).catch(() => {});
+  verifyError = '';
+  await api(auth('sendOobCode'), { requestType: 'VERIFY_EMAIL', idToken: j.idToken }).catch((e) => { verifyError = e.message; });
   return state();
 }
 async function signIn(email, password) {
@@ -117,7 +119,9 @@ async function resetPassword(email) {
   return true;
 }
 async function resendVerification() {
-  await api(auth('sendOobCode'), { requestType: 'VERIFY_EMAIL', idToken: await token() });
+  verifyError = '';
+  try { await api(auth('sendOobCode'), { requestType: 'VERIFY_EMAIL', idToken: await token() }); }
+  catch (e) { verifyError = e.message; throw e; }
   return true;
 }
 // Re-check with Firebase: still exists, and has the email been verified?
@@ -153,7 +157,9 @@ const ownerConfigured = () => !!owner.emailHash;
 
 function state() {
   const cur = load();
-  return { enabled: enabled(), signedIn: !!cur.refresh, email: cur.email || '', name: cur.name || '', verified: !!cur.verified, owner: isOwner() };
+  return { enabled: enabled(), signedIn: !!cur.refresh, email: cur.email || '', name: cur.name || '', verified: !!cur.verified, owner: isOwner(), verifyError };
 }
 
-module.exports = { enabled, state, refresh, signUp, signIn, signOut, resetPassword, resendVerification, deleteAccount, isOwner, ownerConfigured };
+const uid = () => load().localId || '';
+
+module.exports = { token, uid, enabled, state, refresh, signUp, signIn, signOut, resetPassword, resendVerification, deleteAccount, isOwner, ownerConfigured };

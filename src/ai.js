@@ -122,8 +122,9 @@ function withImages(provider, messages, images) {
 const cantSee = (e) => /^(400|404|415|422): /.test(e.message) && /(image|vision|multimodal|multi-modal|content.?type|does not support|not supported)/i.test(e.message);
 
 /** Streams a chat reply. messages: [{role:'user'|'assistant', content:string}]; images: optional data: URLs */
-async function chatStreamOnce({ system, messages, onDelta, signal, images }) {
-  const { provider, key, model, base } = config();
+async function chatStreamOnce({ system, messages, onDelta, signal, images, model: useModel }) {
+  const { provider, key, model: defModel, base } = config();
+  const model = useModel || defModel;
   messages = withImages(provider, messages, images);
   if (provider !== 'anthropic') {
     const res = await call(`${base}/chat/completions`, {
@@ -193,6 +194,9 @@ async function listModels(provider) {
 
 // If the model can't look at pictures, ask again with just the text.
 const chatStream = (o) => withCurrentModel(async () => {
+  if (o.model) {
+    try { return await chatStreamOnce(o); } catch (e) { if (!modelGone(e)) throw e; o = { ...o, model: null }; }
+  }
   try { return await chatStreamOnce(o); } catch (e) {
     if (!o.images?.length || !cantSee(e)) throw e;
     return chatStreamOnce({ ...o, images: null });

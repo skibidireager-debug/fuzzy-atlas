@@ -93,6 +93,15 @@ const DEFAULT_SETTINGS = {
   homePage: 'atlas://newtab',
   memoriesEnabled: true,           // remember what Ask AI sees (stored on this computer only)
   aiSees: 'all',                   // 'all' = everything in the browser, 'page' = only the page in front
+  aboutMe: '',                     // "What should the AI know about you?"
+  replyLength: 'normal',           // short | normal | detailed
+  replyTone: 'friendly',           // friendly | professional | casual | funny
+  replyEmojis: false,
+  assistants: [],                  // your own assistants: { id, name, emoji, color, instructions, model }
+  activeAssistant: '',             // '' = the main one (AI name above)
+  chatAccent: '',                  // colour of your chat bubbles ('' = the theme colour)
+  syncToAccount: true,             // save API keys, AI settings, chats and memories to your account
+  syncProfileAt: 0,
   agentMaxSteps: 25,
   // admin panel switches
   featAI: true,            // AI button and sidebar
@@ -193,6 +202,9 @@ const settings = {
   },
 };
 
+// Deleting or clearing memories is remembered too (memories-meta.json), so another computer
+// syncing an older copy can't bring them back.
+const memMeta = () => readJson('memories-meta.json', { deleted: [], clearedAt: 0 });
 const memories = {
   list() { return readJson('memories.json', []); },
   add(entry) {
@@ -200,10 +212,30 @@ const memories = {
     const list = entry.type === 'chat' ? this.list() : this.list().filter((m) => m.type === 'chat' || m.url !== entry.url);
     list.unshift({ ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), time: Date.now() });
     writeJson('memories.json', list.slice(0, 500));
+    this.onChange?.();
   },
-  remove(id) { writeJson('memories.json', this.list().filter((m) => m.id !== id)); },
-  clear() { writeJson('memories.json', []); },
-  // Very simple keyword match to find pages related to a question.
+  remove(id) {
+    writeJson('memories.json', this.list().filter((m) => m.id !== id));
+    const m = memMeta(); m.deleted = [...new Set([...m.deleted, id])].slice(-2000); writeJson('memories-meta.json', m);
+    this.onChange?.();
+  },
+  clear() {
+    writeJson('memories.json', []);
+    writeJson('memories-meta.json', { deleted: [], clearedAt: Date.now() });
+    this.onChange?.();
+  },
+  // for "Save to my account"
+  exportAll() { const m = memMeta(); return { list: this.list(), deleted: m.deleted, clearedAt: m.clearedAt }; },
+  importAll(all) { writeJson('memories.json', all.list); writeJson('memories-meta.json', { deleted: all.deleted, clearedAt: all.clearedAt }); },
+  merge(a, b) {
+    const deleted = [...new Set([...(a.deleted || []), ...(b.deleted || [])])].slice(-2000);
+    const clearedAt = Math.max(a.clearedAt || 0, b.clearedAt || 0);
+    const byId = new Map();
+    for (const m of [...(a.list || []), ...(b.list || [])]) if (!byId.has(m.id)) byId.set(m.id, m);
+    const list = [...byId.values()].filter((m) => !deleted.includes(m.id) && m.time > clearedAt)
+      .sort((x, y) => y.time - x.time).slice(0, 300).map((m) => ({ ...m, snippet: String(m.snippet || '').slice(0, 600) }));
+    return { list, deleted, clearedAt };
+  },
   relevant(query, n = 5) {
     const all = this.list();
     const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);

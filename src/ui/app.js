@@ -6,6 +6,7 @@ const NEWTAB = 'atlas://newtab';
 let state = { tabs: [], activeId: null };
 let settings = {};
 let chat = [];               // sidebar conversation [{role, content}]
+let currentChatId = null;    // saved chat being continued (null = new chat)
 let currentReq = null;       // { id, kind: 'chat'|'agent', el, text, target }
 let pendingSelection = '';
 let agentMode = false;
@@ -266,7 +267,8 @@ $('ask-btn').onclick = toggleSidebar;
 $('sb-close').onclick = toggleSidebar;
 $('sb-newchat').onclick = () => {
   if (currentReq) M.stop(currentReq.id);
-  chat = [];
+  chat = []; currentChatId = null;
+  showHistory(false);
   $('messages').innerHTML = $('messages').dataset.empty;
   bindSuggestions();
 };
@@ -329,7 +331,7 @@ function sendSidebar(text) {
   const el = addMessage('assistant', '<span class="typing"><i></i><i></i><i></i></span>');
   currentReq = { id: reqId(), kind: 'chat', el, text: '', target: 'sidebar' };
   setBusy(true);
-  M.chat({ reqId: currentReq.id, messages: chat, includePage });
+  M.chat({ reqId: currentReq.id, messages: chat, includePage, assistantId: activeAsst().id });
 }
 
 M.onChatDelta(({ reqId: id, text }) => {
@@ -353,6 +355,8 @@ M.onChatDone(({ reqId: id, error, page, memories, sawTabs, sawPanels }) => {
   if (!r.text) r.el.innerHTML = '<em>(stopped)</em>';
   if (r.target === 'sidebar') {
     chat.push({ role: 'assistant', content: r.text || '(stopped)' });
+    // save the chat so it shows up in "Your chats" (and on your other computers)
+    M.chats.put({ id: currentChatId, messages: chat, assistantId: activeAsst().id }).then((c) => { if (c) currentChatId = c.id; }).catch(() => {});
     const notes = [];
     if (sawTabs) notes.push(`Saw ${sawTabs} tab${sawTabs === 1 ? '' : 's'}${sawPanels ? ` and ${sawPanels} panel${sawPanels === 1 ? '' : 's'}` : ''}`);
     else if (page) notes.push(`Read: ${escapeHtml(page.title || page.url)}`);
@@ -524,7 +528,7 @@ function applyLook(s) {
   sparklesOn = !!s.sparkles;
   $('nt-greeting').textContent = s.greeting || 'What can I help with?';
   renderQuickLinks(s.quickLinks || []);
-  $('ai-name').textContent = s.aiName || 'Fuzzy Atlas';
+  renderAsstHeader(s);
   $('home').classList.toggle('hidden', s.showHomeButton === false);
   renderRail(s);
   $('custom-css').textContent = s.customCss || '';
@@ -668,7 +672,9 @@ async function installUpdate() {
     $('update-btn').disabled = false;
     const msg = e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     $('update-btn').querySelector('span').textContent = 'Update failed, try again';
+    $('update-btn').title = msg;
     $('update-status').textContent = 'Update failed: ' + msg;
+    toast('Update failed: ' + msg);
   }
 }
 $('update-btn').onclick = installUpdate;
@@ -891,6 +897,13 @@ async function openSettings() {
   for (const p of ['openai', 'anthropic', 'gemini', 'ollama']) $(`s-${p}-model`).value = settings[p + 'Model'] || '';
   $('s-ollama-url').value = settings.ollamaUrl;
   $('s-instructions').value = settings.customInstructions || '';
+  $('s-aboutme').value = settings.aboutMe || '';
+  $('s-length').value = settings.replyLength || 'normal';
+  $('s-tone').value = settings.replyTone || 'friendly';
+  $('s-emojis').checked = !!settings.replyEmojis;
+  draftAccent = settings.chatAccent || '';
+  $('s-chat-accent').value = draftAccent || '#6366f1';
+  renderAsstList(); $('asst-edit').classList.add('hidden');
   $('s-search').value = settings.searchEngine;
   $('s-steps').value = settings.agentMaxSteps;
   $('s-memories').checked = settings.memoriesEnabled;
@@ -1009,6 +1022,9 @@ async function saveSettings() {
   const patch = {
     provider: $('s-provider').value,
     customInstructions: $('s-instructions').value.trim(),
+    aboutMe: $('s-aboutme').value.trim(),
+    replyLength: $('s-length').value, replyTone: $('s-tone').value, replyEmojis: $('s-emojis').checked,
+    chatAccent: draftAccent,
     ollamaUrl: $('s-ollama-url').value.trim() || 'http://localhost:11434',
     searchEngine: $('s-search').value,
     agentMaxSteps: Math.max(1, Math.min(100, Number($('s-steps').value) || 25)),
@@ -1078,7 +1094,7 @@ $('split-btn').onclick = () => M.splitMenu();
 $('shield-btn').onclick = () => M.adblockMenu();
 $('pip-btn').onclick = () => M.command('pip');
 $('shot-btn').onclick = () => startShot();
-M.onEvent('settings-changed', async () => { settings = await M.getSettings(); renderTools(); });
+M.onEvent('settings-changed', async () => { settings = await M.getSettings(); renderTools(); renderAsstHeader(); });
 
 let trOffer = null; // { tabId, lang, to }
 const langName = (code) => { try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(code); } catch { return code; } };
@@ -1309,6 +1325,166 @@ function shotResult() {
 $('shot-copy').onclick = async () => { await M.shot.copy(shotResult()); $('shot-hint').textContent = '✓ Copied. Paste it anywhere.'; };
 $('shot-save').onclick = async () => { const f = await M.shot.save(shotResult()); if (f) $('shot-hint').textContent = '✓ Saved to ' + f; };
 
+
+// ---------- assistants (like custom GPTs) ----------
+const mainAsst = (s = settings) => ({ id: '', name: s.aiName || 'Fuzzy Atlas', emoji: s.aiAvatar || '🌐', color: '' });
+const allAssistants = (s = settings) => [mainAsst(s), ...(s.assistants || [])];
+const activeAsst = (s = settings) => allAssistants(s).find((a) => a.id === (s.activeAssistant || '')) || mainAsst(s);
+function renderAsstHeader(s = settings) {
+  const a = activeAsst(s);
+  $('ai-name').textContent = a.name;
+  $('asst-avatar').textContent = a.emoji || '🌐';
+  const sb = $('sidebar');
+  if (a.id) sb.style.setProperty('--avatar', JSON.stringify(a.emoji || '🤖')); else sb.style.removeProperty('--avatar');
+  sb.style.setProperty('--asst-color', a.color || 'var(--brand1)');
+  if (s.chatAccent) sb.style.setProperty('--chat-accent', s.chatAccent); else sb.style.removeProperty('--chat-accent');
+}
+function renderAsstMenu() {
+  const cur = activeAsst().id;
+  $('asst-menu').innerHTML = allAssistants().map((a) => `<button class="am-item${a.id === cur ? ' on' : ''}" data-a="${escapeHtml(a.id)}"><span class="asst-av" style="${a.color ? `background:${escapeHtml(a.color)}22` : ''}">${escapeHtml(a.emoji || '🌐')}</span><span><b>${escapeHtml(a.name)}</b><small>${a.id ? escapeHtml((a.instructions || '').slice(0, 60)) : 'Your main assistant'}</small></span></button>`).join('')
+    + '<button class="am-item am-new" data-a="__new"><span class="asst-av">＋</span><span><b>New assistant</b><small>Make your own, like a custom GPT</small></span></button>';
+}
+$('asst-pick').onclick = (e) => { e.stopPropagation(); renderAsstMenu(); $('asst-menu').classList.toggle('hidden'); };
+document.addEventListener('click', (e) => { if (!e.target.closest('#asst-menu, #asst-pick')) $('asst-menu').classList.add('hidden'); });
+$('asst-menu').onclick = async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  $('asst-menu').classList.add('hidden');
+  if (b.dataset.a === '__new') { await openSettings(); document.querySelector('.mtab[data-sec="sec-ai"]').click(); setTimeout(() => { editAssistant(null); $('asst-edit').scrollIntoView({ block: 'center' }); }, 100); return; }
+  if (b.dataset.a === (settings.activeAssistant || '')) return;
+  settings = await M.setSettings({ activeAssistant: b.dataset.a });
+  renderAsstHeader();
+  if (chat.length) $('sb-newchat').onclick(); // a different assistant starts a fresh chat
+};
+
+// Settings › AI › Your assistants (saved straight away)
+let editingAsst = null;
+function renderAsstList() {
+  const list = settings.assistants || [];
+  $('asst-list').innerHTML = list.length ? list.map((a) => `<div class="asst-row"><span class="asst-av" style="background:${escapeHtml(a.color || '#6366f1')}22">${escapeHtml(a.emoji || '🤖')}</span><div><b>${escapeHtml(a.name)}</b><small>${escapeHtml((a.instructions || '').slice(0, 80)) || 'No instructions yet'}${a.model ? ' · ' + escapeHtml(a.model) : ''}</small></div><button class="small" data-edit="${escapeHtml(a.id)}">Edit</button></div>`).join('')
+    : '<p class="hint">No assistants yet.</p>';
+  $('asst-list').querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => editAssistant(b.dataset.edit)));
+}
+function editAssistant(id) {
+  const a = (settings.assistants || []).find((x) => x.id === id);
+  editingAsst = a ? a.id : null;
+  $('ae-emoji').value = a?.emoji || '';
+  $('ae-name').value = a?.name || '';
+  $('ae-color').value = a?.color || '#6366f1';
+  $('ae-instr').value = a?.instructions || '';
+  $('ae-model').value = a?.model || '';
+  $('ae-model').setAttribute('list', ($('s-provider').value || settings.provider) + '-models');
+  $('ae-delete').classList.toggle('hidden', !a);
+  $('asst-edit').classList.remove('hidden');
+  $('ae-name').focus();
+}
+$('asst-add').onclick = () => editAssistant(null);
+$('ae-cancel').onclick = () => $('asst-edit').classList.add('hidden');
+$('ae-save').onclick = async () => {
+  const name = $('ae-name').value.trim();
+  if (!name) { $('ae-name').focus(); return; }
+  const a = { id: editingAsst || 'a' + Date.now().toString(36), name: name.slice(0, 40), emoji: $('ae-emoji').value.trim() || '🤖', color: $('ae-color').value, instructions: $('ae-instr').value.trim().slice(0, 8000), model: $('ae-model').value.trim() };
+  const old = settings.assistants || [];
+  const i = old.findIndex((x) => x.id === a.id);
+  const list = i >= 0 ? old.map((x) => (x.id === a.id ? a : x)) : [...old, a];
+  settings = await M.setSettings({ assistants: list });
+  $('asst-edit').classList.add('hidden');
+  renderAsstList(); renderAsstHeader();
+};
+$('ae-delete').onclick = async () => {
+  if (!editingAsst || !confirm('Delete this assistant? Your chats with it stay.')) return;
+  const patch = { assistants: (settings.assistants || []).filter((x) => x.id !== editingAsst) };
+  if (settings.activeAssistant === editingAsst) patch.activeAssistant = '';
+  settings = await M.setSettings(patch);
+  $('asst-edit').classList.add('hidden');
+  renderAsstList(); renderAsstHeader();
+};
+let draftAccent = '';
+$('s-chat-accent').oninput = () => { draftAccent = $('s-chat-accent').value; };
+$('s-chat-accent-reset').onclick = () => { draftAccent = ''; $('s-chat-accent').value = '#6366f1'; };
+
+// ---------- your chats (history) ----------
+function showHistory(on) {
+  $('history-view').classList.toggle('hidden', !on);
+  $('sb-history').classList.toggle('on', on);
+  if (on) { $('history-search').value = ''; renderHistory(); setTimeout(() => $('history-search').focus(), 50); }
+}
+$('sb-history').onclick = () => showHistory($('history-view').classList.contains('hidden'));
+$('history-search').oninput = () => renderHistory();
+M.onEvent('chats-changed', () => { if (!$('history-view').classList.contains('hidden')) renderHistory(); });
+function dayLabel(t) {
+  const now = new Date(), day = 864e5;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (t >= start) return 'Today';
+  if (t >= start - day) return 'Yesterday';
+  if (t >= start - 6 * day) return 'Last 7 days';
+  if (t >= start - 29 * day) return 'Last 30 days';
+  return new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+async function renderHistory() {
+  const q = $('history-search').value.trim().toLowerCase();
+  const list = (await M.chats.list()).filter((c) => !q || c.title.toLowerCase().includes(q));
+  const emoji = (id) => (allAssistants().find((a) => a.id === (id || '')) || mainAsst()).emoji || '🌐';
+  let last = '', html = '';
+  for (const c of list) {
+    const g = dayLabel(c.updatedAt);
+    if (g !== last) { html += `<div class="h-group">${g}</div>`; last = g; }
+    html += `<div class="h-item${c.id === currentChatId ? ' on' : ''}" data-id="${escapeHtml(c.id)}"><span class="h-em">${escapeHtml(emoji(c.assistantId))}</span><span class="h-title">${escapeHtml(c.title)}</span><button class="icon-btn h-act" data-rename title="Rename">✎</button><button class="icon-btn h-act" data-del title="Delete">×</button></div>`;
+  }
+  $('history-list').innerHTML = html || `<p class="hint h-empty">${q ? 'No chats match.' : 'Your chats will show up here. Every conversation with Ask AI is saved.'}</p>`;
+}
+$('history-list').onclick = async (e) => {
+  const item = e.target.closest('.h-item'); if (!item) return;
+  const id = item.dataset.id;
+  if (e.target.closest('[data-del]')) {
+    if (!confirm('Delete this chat?')) return;
+    await M.chats.remove(id);
+    if (id === currentChatId) $('sb-newchat').onclick();
+    return renderHistory();
+  }
+  if (e.target.closest('[data-rename]')) {
+    const t = item.querySelector('.h-title');
+    const input = document.createElement('input'); input.className = 'h-rename'; input.value = t.textContent;
+    t.replaceWith(input); input.focus(); input.select();
+    let finished = false;
+    const done = async (ok) => { if (finished) return; finished = true; if (ok && input.value.trim()) await M.chats.rename(id, input.value.trim()); renderHistory(); };
+    input.onkeydown = (ev) => { if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
+    input.onblur = () => done(true);
+    return;
+  }
+  if (e.target.closest('.h-rename')) return;
+  openChat(id);
+};
+async function openChat(id) {
+  const c = await M.chats.get(id);
+  if (!c) return renderHistory();
+  if (currentReq) M.stop(currentReq.id);
+  chat = c.messages.slice(); currentChatId = c.id;
+  if ((c.assistantId || '') !== (settings.activeAssistant || '') && allAssistants().some((a) => a.id === (c.assistantId || ''))) {
+    settings = await M.setSettings({ activeAssistant: c.assistantId || '' });
+    renderAsstHeader();
+  }
+  $('messages').innerHTML = '';
+  for (const m of chat) {
+    if (m.role === 'user') {
+      const q = m.content.match(/^About this selected text:\n"""([\s\S]*?)"""\n\n([\s\S]*)$/);
+      addMessage('user', q ? `<div class="quote">${escapeHtml(q[1].slice(0, 300))}</div>${escapeHtml(q[2])}` : escapeHtml(m.content));
+    } else addMessage('assistant', renderMarkdown(m.content));
+  }
+  showHistory(false);
+}
+
+// ---------- save to my account ----------
+function syncText(st) {
+  if (!st || st.state === 'off') return '';
+  if (st.state === 'syncing') return 'Syncing…';
+  if (st.state === 'error') return '⚠ ' + st.error;
+  const mins = Math.round((Date.now() - st.at) / 60000);
+  return '✓ Synced ' + (mins < 1 ? 'just now' : mins === 1 ? '1 minute ago' : mins < 60 ? mins + ' minutes ago' : 'earlier');
+}
+M.onEvent('sync', (st) => { $('sync-status').textContent = syncText(st); });
+$('s-sync').onchange = async () => { settings = await M.setSettings({ syncToAccount: $('s-sync').checked }); $('sync-status').textContent = $('s-sync').checked ? 'Syncing…' : ''; };
+$('sync-now').onclick = async () => { $('sync-status').textContent = 'Syncing…'; $('sync-status').textContent = syncText(await M.sync.now()); };
+
 // ---------- accounts (sign up / sign in) ----------
 let authMode = 'up', authOpen = false, acct = { enabled: false };
 function showAuth(on, mode) {
@@ -1359,13 +1535,16 @@ function renderAccountBox() {
   $('acct-box').classList.toggle('hidden', !acct.enabled);
   if (!acct.enabled) return;
   $('acct-status').innerHTML = acct.signedIn
-    ? `Signed in as <b>${escapeHtml(acct.email)}</b>. ${acct.verified ? '✓ Email verified.' : 'Email not verified yet: open the link we emailed you.'}${acct.owner ? ' 🛡️ Owner.' : ''}`
+    ? `Signed in as <b>${escapeHtml(acct.email)}</b>. ${acct.verified ? '✓ Email verified.' : acct.verifyError ? `The verification email couldn't be sent: ${escapeHtml(acct.verifyError)}` : `Email not verified yet: open the link we emailed you (from noreply@fuzzy-atlas.firebaseapp.com; check Spam).`}${acct.owner ? ' 🛡️ Owner.' : ''}`
     : 'Not signed in.';
   $('acct-resend').classList.toggle('hidden', !acct.signedIn || acct.verified);
+  $('sync-box').classList.toggle('hidden', !acct.signedIn);
+  $('s-sync').checked = settings.syncToAccount !== false;
+  if (acct.signedIn) M.sync.state().then((st) => { $('sync-status').textContent = syncText(st); }).catch(() => {});
   $('acct-out').classList.toggle('hidden', !acct.signedIn);
   $('acct-delete').classList.toggle('hidden', !acct.signedIn);
 }
-$('acct-resend').onclick = async () => { try { await M.account.resend(); $('acct-status').textContent = 'Sent! Check your inbox, open the link, then restart Fuzzy Atlas.'; } catch (e) { $('acct-status').textContent = cleanErr(e); } };
+$('acct-resend').onclick = async () => { try { await M.account.resend(); $('acct-status').textContent = `Sent to ${acct.email}! It comes from noreply@fuzzy-atlas.firebaseapp.com, so check Spam too. Open the link, then restart Fuzzy Atlas.`; } catch (e) { $('acct-status').textContent = cleanErr(e); } };
 $('acct-out').onclick = async () => { acct = await M.account.signOut(); if (typeof closeSettings === 'function') closeSettings(); showAuth(true, 'in'); };
 $('acct-delete').onclick = async () => {
   if (!confirm('Delete your Fuzzy Atlas account for good? This can\'t be undone.')) return;
