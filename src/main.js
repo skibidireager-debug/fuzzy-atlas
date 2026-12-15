@@ -19,6 +19,7 @@ const online = require('./online');
 const context = require('./context');
 const chats = require('./chats');
 const sync = require('./sync');
+const winbrowser = require('./winbrowser');
 admin.stats.enabled = () => !!settings.get().statsEnabled;
 process.on('uncaughtException', (e) => { admin.errors.add('app', e?.message || e, e?.stack); console.error(e); });
 process.on('unhandledRejection', (e) => admin.errors.add('app', e?.message || e, e?.stack));
@@ -716,7 +717,8 @@ function registerIpc() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:install', () => updater.install((p) => send('update-progress', p)).catch((e) => { admin.errors.add('update', e.message); throw e; }));
   // ---- admin panel (locked with a PIN; everything stays on this computer) ----
-  ipcMain.handle('admin:state', () => isOwner() ? { owner: true, hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() } : { owner: false, mode: account.ownerConfigured() ? 'account' : 'code', account: account.state() });
+  ipcMain.handle('admin:state', async () => { if (account.ownerConfigured()) await account.verifyOwner(); return adminState(); });
+  const adminState = () => isOwner() ? { owner: true, hasPin: admin.lock.hasPin(), unlocked: admin.lock.isUnlocked() } : { owner: false, mode: account.ownerConfigured() ? 'account' : 'code', account: account.state() };
   ipcMain.handle('admin:claim', (_e, code) => !account.ownerConfigured() && admin.owner.claim(code));
   // ---- accounts ----
   const acct = (fn) => async (...a) => {
@@ -944,17 +946,27 @@ function protocolArgs() {
   const exe = process.env.PORTABLE_EXECUTABLE_FILE;
   return exe ? [exe, []] : [];
 }
-function isDefaultBrowser() {
+async function isDefaultBrowser() {
+  if (process.platform === 'win32' && app.isPackaged) return winbrowser.isDefault();
   return ['http', 'https'].every((p) => app.isDefaultProtocolClient(p, ...protocolArgs()));
 }
-function makeDefaultBrowser() {
+async function makeDefaultBrowser() {
+  if (process.platform === 'win32') {
+    // Windows 10/11 only lets the person pick the default browser in Settings, and only lists
+    // browsers that registered themselves; open Fuzzy Atlas's own page there
+    const ok = app.isPackaged ? await winbrowser.register(process.execPath) : false;
+    shell.openExternal(ok ? winbrowser.settingsUrl() : 'ms-settings:defaultapps');
+    return { ok, isDefault: await isDefaultBrowser(), platform: process.platform };
+  }
   const ok = ['http', 'https'].map((p) => app.setAsDefaultProtocolClient(p, ...protocolArgs())).every(Boolean);
-  // Windows 10/11 only lets the user pick the default browser in Settings
-  if (process.platform === 'win32') shell.openExternal('ms-settings:defaultapps');
-  return { ok, isDefault: isDefaultBrowser(), platform: process.platform };
+  return { ok, isDefault: await isDefaultBrowser(), platform: process.platform };
 }
 
 app.whenReady().then(() => {
+  // Windows: make sure Fuzzy Atlas is listed as a browser in Settings › Default apps
+  if (process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE) {
+    winbrowser.register(process.execPath).catch(() => {});
+  }
   registerIpc();
   applyTheme();
   createWindow();

@@ -1,0 +1,56 @@
+# Temporary: tests the Windows installer + default-browser registration without publishing anything.
+name: Test Windows installer
+on:
+  push:
+    branches: [test-windows-installer]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build installer
+        shell: bash
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Install, open, check registration, update, uninstall
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Filter 'Fuzzy-Atlas-*-Windows.exe' | Select-Object -First 1
+          Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\fuzzy-atlas\Fuzzy Atlas.exe"
+          if (!(Test-Path $app)) { throw "not installed" }
+          Write-Host "RESULT installed"
+          Get-Process | Where-Object { $_.Path -like '*fuzzy-atlas*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          $p = Start-Process -FilePath $app -PassThru
+          Start-Sleep 20
+          function Show($k, $v) { $r = reg query $k $(if ($v) { '/v', $v } else { '/ve' }) 2>&1 | Out-String; Write-Host "REG $k [$v] => $($r.Trim() -replace '\s+', ' ')" }
+          Show 'HKCU\Software\RegisteredApplications' 'Fuzzy Atlas'
+          Show 'HKCU\Software\Clients\StartMenuInternet\FuzzyAtlas\Capabilities\URLAssociations' 'https'
+          Show 'HKCU\Software\Clients\StartMenuInternet\FuzzyAtlas\Capabilities\FileAssociations' '.html'
+          Show 'HKCU\Software\Classes\FuzzyAtlasURL\shell\open\command' $null
+          Show 'HKCU\Software\Classes\FuzzyAtlasURL' 'URL Protocol'
+          $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\FuzzyAtlasURL\shell\open\command').'(default)'
+          if ($cmd -ne "`"$app`" `"%1`"") { throw "wrong open command: $cmd" }
+          Write-Host "RESULT registered with the right command"
+          # the registered command opens a link in the running app
+          $p2 = Start-Process -FilePath $app -ArgumentList 'https://example.com' -PassThru
+          Start-Sleep 5
+          Write-Host "RESULT link launch handed to running app: $($p2.HasExited)"
+          Get-Process | Where-Object { $_.Path -like '*fuzzy-atlas*' } | Stop-Process -Force
+          Start-Sleep 3
+          Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 3
+          if (!(Test-Path 'HKCU:\Software\Classes\FuzzyAtlasURL')) { throw "update removed the registration" }
+          Write-Host "RESULT still registered after an update"
+          Get-Process | Where-Object { $_.Path -like '*fuzzy-atlas*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\fuzzy-atlas" -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process -FilePath $un.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 8
+          $left = @('HKCU:\Software\Clients\StartMenuInternet\FuzzyAtlas','HKCU:\Software\Classes\FuzzyAtlasURL','HKCU:\Software\Classes\FuzzyAtlasHTML') | Where-Object { Test-Path $_ }
+          $val = (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue).'Fuzzy Atlas'
+          if ($left -or $val) { throw "left behind after uninstall: $left $val" }
+          Write-Host "RESULT uninstall removed the registration"

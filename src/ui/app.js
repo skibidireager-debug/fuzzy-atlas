@@ -698,7 +698,7 @@ async function refreshDefaultStatus() {
 $('make-default').onclick = async () => {
   const r = await M.makeDefaultBrowser();
   if (r.platform === 'darwin') $('default-status').textContent = 'Your Mac will ask you to confirm. Choose "Use Fuzzy Atlas".';
-  if (r.platform === 'win32') $('default-status').textContent = 'Windows Settings opened. Under "Web browser", pick Fuzzy Atlas.';
+  if (r.platform === 'win32') $('default-status').textContent = r.ok ? 'Windows Settings opened on Fuzzy Atlas. Click "Set default" at the top.' : 'Windows Settings opened. Find Fuzzy Atlas in the list and click "Set default".';
   setTimeout(refreshDefaultStatus, 4000);
 };
 
@@ -1586,7 +1586,7 @@ function showGate(mode, ac) {
     $('adm-gate').classList.remove('hidden'); $('adm-main').classList.add('hidden'); $('adm-lockbtn').classList.add('hidden'); $('adm-forgot').classList.add('hidden');
     $('adm-gate-err').textContent = '';
     $('adm-gate-msg').textContent = !ac?.signedIn ? 'Only the owner\'s account can open this. Sign in first.'
-      : !ac.verified ? 'Verify your email first: open the link we emailed you, then restart Fuzzy Atlas.'
+      : ac.ownerOffline ? 'Can\'t check your account right now. Connect to the internet and try again.'
       : 'Only the owner\'s account can open this.';
     return;
   }
