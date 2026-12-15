@@ -775,7 +775,7 @@ function updateBadge() {
   $('provider-badge').textContent = names[settings.provider] || '';
 }
 
-const keyPlaceholder = (has, def) => (has ? 'Saved ••••••• (paste to replace)' : def);
+const keyPlaceholder = (has, def, lost) => (has ? 'Saved ••••••• (paste to replace)' : lost ? 'Saved key couldn\'t be unlocked: paste it again' : def);
 let draftBg = 'none';
 
 function showProviderGroups() {
@@ -885,9 +885,9 @@ async function openSettings() {
   settings = await M.getSettings();
   $('s-provider').value = settings.provider;
   for (const p of ['openai', 'anthropic', 'gemini']) $(`s-${p}-key`).value = '';
-  $('s-openai-key').placeholder = keyPlaceholder(settings.hasOpenaiKey, 'sk-...');
-  $('s-anthropic-key').placeholder = keyPlaceholder(settings.hasAnthropicKey, 'sk-ant-...');
-  $('s-gemini-key').placeholder = keyPlaceholder(settings.hasGeminiKey, 'AIza...');
+  $('s-openai-key').placeholder = keyPlaceholder(settings.hasOpenaiKey, 'sk-...', settings.lostOpenaiKey);
+  $('s-anthropic-key').placeholder = keyPlaceholder(settings.hasAnthropicKey, 'sk-ant-...', settings.lostAnthropicKey);
+  $('s-gemini-key').placeholder = keyPlaceholder(settings.hasGeminiKey, 'AIza...', settings.lostGeminiKey);
   for (const p of ['openai', 'anthropic', 'gemini', 'ollama']) $(`s-${p}-model`).value = settings[p + 'Model'] || '';
   $('s-ollama-url').value = settings.ollamaUrl;
   $('s-instructions').value = settings.customInstructions || '';

@@ -831,6 +831,7 @@ function createWindow() {
   });
   if (process.platform !== 'darwin') win.setMenuBarVisibility(false);
   ui = win.webContents;
+  if (settings.get().openaiModel === 'gpt-5') settings.update({ openaiModel: 'gpt-6.2-sol' }); // retired by OpenAI
   if (!settings.get().aiSeesV1) {
     const st = settings.get();
     settings.update({ aiSeesV1: true, aiSees: 'all', memoriesEnabled: true, panels: [...new Set([...(st.panels || []), 'chatgpt', 'claude'])] });

@@ -106,9 +106,45 @@ const DEFAULT_SETTINGS = {
   installRegistered: false,
 };
 
+// Keys are locked with the computer's keychain when that works reliably. On some Macs, an app that
+// isn't signed by Apple loses access to its keychain item after an update or reinstall, so a key
+// locked yesterday can't be unlocked today. We test that once per launch: if the keychain can't
+// open a test value saved in an earlier launch, keys are kept in the app's settings file instead.
+let keychainOK = null;
+function keychainWorks() {
+  if (keychainOK !== null) return keychainOK;
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return (keychainOK = false);
+    const s = readJson('settings.json', {});
+    if (s.keychainCheck === 'broken') return (keychainOK = false);
+    if (s.keychainCheck) {
+      let back = '';
+      try { back = safeStorage.decryptString(Buffer.from(s.keychainCheck, 'base64')); } catch {}
+      keychainOK = back === 'fuzzy-ok';
+      if (!keychainOK) { s.keychainCheck = 'broken'; writeJson('settings.json', s); }
+    } else {
+      const c = safeStorage.encryptString('fuzzy-ok');
+      keychainOK = safeStorage.decryptString(c) === 'fuzzy-ok';
+      // a key saved by an earlier launch that can't be opened now means the keychain isn't reliable here
+      for (const k of ['openaiKey', 'anthropicKey', 'geminiKey']) {
+        if (keychainOK && String(s[k] || '').startsWith('enc:')) {
+          try { safeStorage.decryptString(Buffer.from(s[k].slice(4), 'base64')); } catch { keychainOK = false; }
+        }
+      }
+      s.keychainCheck = keychainOK ? c.toString('base64') : 'broken';
+      writeJson('settings.json', s);
+    }
+  } catch { keychainOK = false; }
+  return keychainOK;
+}
 function encrypt(text) {
   if (!text) return '';
-  if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(text).toString('base64');
+  if (keychainWorks()) {
+    try {
+      const enc = 'enc:' + safeStorage.encryptString(text).toString('base64');
+      if (decrypt(enc) === text) return enc;
+    } catch {}
+  }
   return 'raw:' + text;
 }
 function decrypt(stored) {
@@ -127,7 +163,11 @@ const settings = {
   // Public version for the UI: never sends the keys themselves, only whether they are set.
   getPublic() {
     const s = this.get();
-    const out = { ...s, hasOpenaiKey: !!s.openaiKey, hasAnthropicKey: !!s.anthropicKey, hasGeminiKey: !!s.geminiKey };
+    // "has a key" only if it can really be unlocked; "lost" if one is saved but can't be
+    const has = (k) => !!decrypt(s[k] || ''), lost = (k) => !!s[k] && !has(k);
+    const out = { ...s, hasOpenaiKey: has('openaiKey'), hasAnthropicKey: has('anthropicKey'), hasGeminiKey: has('geminiKey'),
+      lostOpenaiKey: lost('openaiKey'), lostAnthropicKey: lost('anthropicKey'), lostGeminiKey: lost('geminiKey') };
+    delete out.keychainCheck;
     delete out.openaiKey; delete out.anthropicKey; delete out.geminiKey;
     return out;
   },
@@ -145,6 +185,11 @@ const settings = {
   key(provider) {
     const s = this.get();
     return decrypt(s[provider + 'Key'] || '');
+  },
+  // a key is saved but this computer can't unlock it any more
+  keyLost(provider) {
+    const stored = this.get()[provider + 'Key'];
+    return !!stored && !decrypt(stored);
   },
 };
 

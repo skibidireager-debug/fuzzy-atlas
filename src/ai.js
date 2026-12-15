@@ -17,6 +17,7 @@ function config() {
   const key = settings.key(provider);
   const model = s[provider + 'Model'];
   if (!key && provider !== 'ollama') {
+    if (settings.keyLost(provider)) throw new Error(`Your saved ${NAMES[provider]} API key couldn't be unlocked on this computer (this can happen after reinstalling). Open Settings (gear icon), paste the key again and press Save.`);
     throw new Error(`No ${NAMES[provider]} API key yet. Open Settings (gear icon) and paste your key.`);
   }
   return { provider, key, model, base: endpoint(provider, s) };
