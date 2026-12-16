@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   sidebarWidth: 400,
   fontSize: 14,
   compactTabs: false,
-  fontFamily: 'caveat',            // 'caveat' | 'nunito' | 'system' | 'serif' | 'mono'
+  fontFamily: 'caveat',            // an id from ui/fonts.js, or 'custom:<font name>'
   toolbarStyle: 'tint',            // 'plain' | 'tint' | 'gradient' | 'glass'
   radius: 14,
   tabStyle: 'soft',                // 'soft' | 'pill' | 'underline'

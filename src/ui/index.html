@@ -140,18 +140,23 @@
   </main>
 
   <div id="modal" class="hidden">
-    <div class="modal-card">
-      <div class="modal-head"><h2>Settings</h2><button id="modal-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
-      <nav class="modal-tabs">
-        <button class="mtab" data-sec="sec-profile">Profile</button>
-        <button class="mtab on" data-sec="sec-ai">AI</button>
-        <button class="mtab" data-sec="sec-look">Look</button>
-        <button class="mtab" data-sec="sec-wall">Wallpaper</button>
-        <button class="mtab" data-sec="sec-newtab">New tab</button>
-        <button class="mtab" data-sec="sec-privacy">Browsing &amp; privacy</button>
-        <button class="mtab" data-sec="sec-tools">Tools</button>
-        <button class="mtab" data-sec="sec-extras">Extras</button>
-      </nav>
+    <div class="modal-card set-card">
+      <aside class="set-side">
+        <div class="set-me"><span id="set-me-emoji">🦊</span><div><b id="set-me-name">You</b><small>Settings</small></div></div>
+        <nav class="modal-tabs">
+          <button class="mtab" data-sec="sec-profile" data-sub="You, your account and sync"><span class="mi">👤</span>Profile</button>
+          <button class="mtab on" data-sec="sec-ai" data-sub="Pick your AI and make it yours"><span class="mi">✨</span>AI</button>
+          <button class="mtab" data-sec="sec-look" data-sub="Colours, fonts and shapes"><span class="mi">🎨</span>Look</button>
+          <button class="mtab" data-sec="sec-wall" data-sub="Pictures behind your browser"><span class="mi">🖼️</span>Wallpaper</button>
+          <button class="mtab" data-sec="sec-newtab" data-sub="What you see on a new tab"><span class="mi">➕</span>New tab</button>
+          <button class="mtab" data-sec="sec-privacy" data-sub="Ads, what the AI sees, memory and updates"><span class="mi">🔒</span>Browsing &amp; privacy</button>
+          <button class="mtab" data-sec="sec-tools" data-sub="Handy extras built into the browser"><span class="mi">🧰</span>Tools</button>
+          <button class="mtab" data-sec="sec-extras" data-sub="Start-up, backups and custom style"><span class="mi">🎁</span>Extras</button>
+        </nav>
+        <div class="set-brand"><span class="logo-dot small"></span> Fuzzy Atlas</div>
+      </aside>
+      <div class="set-main">
+      <div class="modal-head"><div><h2 id="set-title">AI</h2><p id="set-sub">Pick your AI and make it yours</p></div><button id="modal-close" class="icon-btn" title="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
       <div class="modal-body">
         <section id="sec-profile" class="sec hidden">
           <label class="row">Your name <input id="s-pname" /></label>
@@ -273,15 +278,9 @@
           </label>
           <div class="row">Top bar colour <input type="color" id="s-toolbarcolor" /> <button class="small" id="toolbarcolor-clear">Use style instead</button></div>
           <h3>Text</h3>
-          <label class="row">Font
-            <select id="s-font-family">
-              <option value="caveat">Caveat (handwritten)</option>
-              <option value="nunito">Nunito (soft and round)</option>
-              <option value="system">System (plain)</option>
-              <option value="serif">Serif (bookish)</option>
-              <option value="mono">Typewriter</option>
-            </select>
-          </label>
+          <input type="hidden" id="s-font-family" />
+          <div id="font-grid" class="font-grid"></div>
+          <label class="row">Or any font on your computer <input id="s-font-custom" placeholder="Type its name, e.g. Comic Sans MS" /></label>
           <label class="row">Text size <input type="range" id="s-font" min="12" max="20" step="1" /><span id="s-font-val" class="hint"></span></label>
           <h3>Shape and layout</h3>
           <label class="row">Roundness <input type="range" id="s-radius" min="0" max="24" step="2" /><span id="s-radius-val" class="hint"></span></label>
@@ -412,6 +411,7 @@
         </section>
       </div>
       <div class="modal-foot"><button id="s-cancel" class="small">Cancel</button><button id="s-save" class="primary">Save</button></div>
+      </div>
     </div>
   </div>
 
@@ -552,6 +552,7 @@
   </div>
 
   <style id="custom-css"></style>
+  <script src="fonts.js"></script>
   <script src="markdown.js"></script>
   <script src="app.js"></script>
 </body>

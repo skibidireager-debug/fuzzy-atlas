@@ -65,8 +65,7 @@ M.getSettings().then((s) => {
   const r = document.documentElement;
   r.dataset.theme = s.theme || 'system';
   r.style.setProperty('--brand1', s.accent || '#3b82f6');
-  r.dataset.font = s.fontFamily || 'caveat';
-  r.style.fontSize = (s.fontSize || 14) + 'px';
+  window.useFont(r, s.fontFamily || 'caveat', s.fontSize);
   r.style.setProperty('--radius', (s.radius ?? 14) + 'px');
 }).catch(() => {});
 M.downloads.list().then(render);

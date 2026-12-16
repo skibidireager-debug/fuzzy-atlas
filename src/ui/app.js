@@ -480,7 +480,6 @@ BACKGROUNDS.mint = 'linear-gradient(160deg, #e6fffa 0%, #b2f5ea 50%, #c6f6d5 100
 BACKGROUNDS.galaxy = 'radial-gradient(800px 500px at 30% 20%, rgba(168,85,247,.55), transparent 60%), radial-gradient(700px 500px at 75% 70%, rgba(59,130,246,.5), transparent 60%), linear-gradient(160deg, #0b0820, #1a1240)';
 BACKGROUNDS.dusk = 'linear-gradient(160deg, #2b1055 0%, #7597de 100%)';
 const DARK_BGS = ['night', 'galaxy', 'dusk'];
-const FONT_SCALE = { caveat: 1.3, nunito: 1, system: 1, serif: 1.05, mono: 0.95 };
 
 // One-click looks: theme + accent + background + top bar + font together.
 const PRESETS = {
@@ -499,9 +498,8 @@ function applyLook(s) {
   root.style.setProperty('--brand1', s.accent || '#3b82f6');
   root.style.setProperty('--sidebar', (s.sidebarWidth || 400) + 'px');
   clock24 = !!s.clock24h;
-  const fam = s.fontFamily || 'caveat';
-  root.dataset.font = fam;
-  root.style.fontSize = Math.round((s.fontSize || 14) * (FONT_SCALE[fam] || 1)) + 'px';
+  window.useFont(root, s.fontFamily || 'caveat', s.fontSize);
+  markFont(s.fontFamily || 'caveat');
   root.style.setProperty('--radius', (s.radius ?? 14) + 'px');
   root.dataset.toolbar = s.toolbarStyle || 'plain';
   document.body.classList.toggle('fs-hide', !!s.hideBarsInFullscreen);
@@ -793,7 +791,41 @@ $('s-provider').onchange = showProviderGroups;
 document.querySelectorAll('.mtab').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.mtab').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.sec').forEach((sec) => sec.classList.toggle('hidden', sec.id !== b.dataset.sec));
+  $('set-title').textContent = b.lastChild.textContent.trim();
+  $('set-sub').textContent = b.dataset.sub || '';
+  document.querySelector('#modal .modal-body').scrollTop = 0;
 }));
+
+// Settings: put each heading and the settings under it into its own card
+document.querySelectorAll('#modal .sec').forEach((sec) => {
+  let card = null;
+  for (const el of [...sec.children]) {
+    if (el.tagName === 'H3') { card = document.createElement('div'); card.className = 'set-group'; sec.insertBefore(card, el); card.appendChild(el); continue; }
+    if (el.tagName === 'DIV' && el.firstElementChild?.tagName === 'H3') { el.classList.add('set-group'); card = null; continue; }
+    if (!card) { card = document.createElement('div'); card.className = 'set-group'; sec.insertBefore(card, el); }
+    card.appendChild(el);
+  }
+});
+
+// font picker: a tile per font, written in that font
+function renderFontGrid() {
+  $('font-grid').innerHTML = window.FONTS.map((g) => `<div class="font-sub">${g.group}</div>` + g.fonts.map((f) =>
+    `<button class="font-tile" data-f="${f.id}" title="${f.name}" style="font-family:${f.css.replace(/"/g, "'")}, var(--sys)"><span class="fa" style="font-size:${Math.round(26 * f.scale)}px">Aa</span><span class="fn" style="font-size:${Math.round(14 * f.scale)}px">${f.name}</span></button>`).join('')).join('');
+  $('font-grid').querySelectorAll('.font-tile').forEach((b) => (b.onclick = () => {
+    $('s-font-custom').value = '';
+    $('s-font-family').value = b.dataset.f;
+    $('s-font-family').dispatchEvent(new Event('input'));
+  }));
+}
+function markFont(id) {
+  document.querySelectorAll('#font-grid .font-tile').forEach((b) => b.classList.toggle('on', b.dataset.f === id));
+}
+renderFontGrid();
+$('s-font-custom').addEventListener('input', () => {
+  const v = $('s-font-custom').value.trim();
+  $('s-font-family').value = v ? 'custom:' + v : (settings.fontFamily?.startsWith('custom:') ? 'caveat' : settings.fontFamily || 'caveat');
+  $('s-font-family').dispatchEvent(new Event('input'));
+});
 
 function renderSwatches() {
   $('accent-swatches').innerHTML = ACCENTS.map((c) => `<button class="swatch" data-c="${c}" style="background:${c}"></button>`).join('');
@@ -809,7 +841,7 @@ function renderPresets() {
   $('presets').querySelectorAll('.preset').forEach((b) => (b.onclick = () => {
     const p = PRESETS[b.dataset.p];
     $('s-theme').value = p.theme; $('s-accent').value = p.accent; $('s-toolbar').value = p.toolbarStyle;
-    $('s-font-family').value = p.fontFamily; $('s-radius').value = p.radius; $('s-tabstyle').value = p.tabStyle;
+    $('s-font-family').value = p.fontFamily; $('s-font-custom').value = ''; $('s-radius').value = p.radius; $('s-tabstyle').value = p.tabStyle;
     draftBg = p.background; $('s-bg-url').value = '';
     previewLook();
   }));
@@ -922,6 +954,7 @@ async function openSettings() {
   $('s-links').value = (settings.quickLinks || []).map((l) => `${l.title} | ${l.url}`).join('\n');
   $('s-recent').checked = settings.showRecent;
   $('s-font-family').value = settings.fontFamily;
+  $('s-font-custom').value = settings.fontFamily?.startsWith('custom:') ? settings.fontFamily.slice(7) : '';
   $('s-toolbar').value = settings.toolbarStyle;
   $('s-radius').value = settings.radius;
   $('s-tabstyle').value = settings.tabStyle;
@@ -958,6 +991,8 @@ async function openSettings() {
   renderWallGallery();
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
+  $('set-me-emoji').textContent = settings.profileEmoji || '🦊';
+  $('set-me-name').textContent = settings.profileName || 'You';
   refreshDefaultStatus();
   showProviderGroups();
   previewLook();
