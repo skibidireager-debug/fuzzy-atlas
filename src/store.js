@@ -65,6 +65,8 @@ const DEFAULT_SETTINGS = {
   wallRotate: 'never',             // 'never' | 'newtab' | 'daily'
   wallBlur: 0,
   wallDim: 0,
+  wallFit: 'smart',                // smart | fill | fit | dreamy: how a photo is shown
+  wallPolish: true,                // soft colour tint, vignette and grain so any photo looks good
   wallEverywhere: false,           // show the wallpaper behind the whole browser
   // more look
   toolbarColor: '',

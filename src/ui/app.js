@@ -549,6 +549,37 @@ const wallAccent = (s, bg) => (s.autoAccent !== false && s.wallAccents?.[bg]) ||
 const isMedia = (u) => /^(https?|file):\/\//.test(u || '');
 const isVideo = (u) => /\.(mp4|webm|mov)(\?|$)/i.test(u || '');
 let wallCurrent = null;
+let wallLook = { fit: 'smart', polish: true };
+// How the photo is shown. Smart: fill the screen if the photo is big enough and about the right shape;
+// otherwise show the whole photo over a blurred, glowing copy of itself, so small or odd-shaped photos still look good.
+function layoutWall() {
+  const wall = $('wall');
+  wall.classList.toggle('polish', wallLook.polish);
+  const img = wall.querySelector('img.wall-main');
+  let fit = wallLook.fit;
+  if (!img) { wall.dataset.fit = 'fill'; return; }
+  const W = wall.clientWidth || innerWidth, H = wall.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) { wall.dataset.fit = fit === 'smart' ? 'fill' : fit; return; }
+  const upscale = Math.max((W * dpr) / nw, (H * dpr) / nh);           // how much filling the screen would stretch it
+  const shape = (nw / nh) / (W / H);                                  // 1 = same shape as the window
+  if (fit === 'smart') fit = upscale > 1.7 || shape < 0.72 || shape > 1.8 ? 'fit' : 'fill';
+  wall.dataset.fit = fit;
+  img.style.width = img.style.height = '';
+  if (fit === 'fit') {
+    // whole photo, never stretched more than 1.8x (so it stays sharp), but at least 60% of the window tall
+    const s = Math.min(W / nw, H / nh, Math.max((1.8 / dpr), (0.6 * H) / nh));
+    img.style.width = Math.round(nw * s) + 'px';
+    img.style.height = Math.round(nh * s) + 'px';
+    const narrow = nw * s < W - 4, short = nh * s < H - 4;           // which edges melt into the background
+    wall.dataset.edge = narrow && short ? 'all' : narrow ? 'sides' : 'ends';
+  } else if (fit === 'fill') {
+    // a little softening when a photo has to be stretched a lot, so you don't see the pixels
+    wall.style.setProperty('--wall-soft', upscale > 1.4 ? Math.min(3, (upscale - 1.4) * 2).toFixed(1) + 'px' : '0px');
+  }
+}
+let wallResizeT;
+addEventListener('resize', () => { clearTimeout(wallResizeT); wallResizeT = setTimeout(layoutWall, 120); });
 function pickWallpaper(s, fresh) {
   const list = (s.wallpapers || []).filter(Boolean);
   if (s.wallRotate === 'daily' && list.length) return list[Math.floor(Date.now() / 86400000) % list.length];
@@ -569,10 +600,15 @@ function applyWallpaper(s, fresh) {
     wallCurrent = bg;
     wall.dataset.ready = '1';
     const safe = String(bg).replace(/"/g, '%22');
-    wall.innerHTML = !media ? '' : isVideo(bg)
-      ? `<video src="${safe}" autoplay muted loop playsinline></video>`
-      : `<img src="${safe}" alt="">`;
+    wall.innerHTML = !media ? '' : (isVideo(bg)
+      ? `<video class="wall-main" src="${safe}" autoplay muted loop playsinline></video>`
+      : `<div class="wall-bg" style="background-image:url(&quot;${safe}&quot;)"></div><img class="wall-main" src="${safe}" alt="">`)
+      + '<div class="wall-fx"></div><div class="wall-grain"></div>';
+    const img = wall.querySelector('img.wall-main');
+    if (img) img.onload = () => layoutWall();
   }
+  wallLook = { fit: s.wallFit || 'smart', polish: s.wallPolish !== false };
+  layoutWall();
   nt.style.background = !media && BACKGROUNDS[bg] && bg !== 'none' ? BACKGROUNDS[bg] : '';
   if (media) nt.style.background = 'transparent';
   nt.classList.toggle('on-image', media || DARK_BGS.includes(bg));
@@ -893,6 +929,8 @@ function lookFromForm() {
     wallRotate: $('s-wallrotate').value,
     wallBlur: Number($('s-wallblur').value),
     wallDim: Number($('s-walldim').value),
+    wallFit: $('s-wallfit').value,
+    wallPolish: $('s-wallpolish').checked,
     wallEverywhere: $('s-walleverywhere').checked,
     wallpapers: draftWalls,
     autoAccent: $('s-autoaccent').checked,
@@ -928,7 +966,7 @@ $('s-accent2').addEventListener('input', () => setAccent($('s-accent2').value));
 $('s-autoaccent').addEventListener('change', () => { if ($('s-autoaccent').checked) matchWallpaper(null, true); else previewLook(); });
 let bgUrlTimer;
 $('s-bg-url').addEventListener('input', () => { clearTimeout(bgUrlTimer); bgUrlTimer = setTimeout(() => matchWallpaper($('s-bg-url').value.trim() || null, true), 700); });
-['s-theme', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-rail', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
+['s-theme', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-rail', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-wallfit', 's-wallpolish', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
 
 async function openSettings() {
   settings = await M.getSettings();
@@ -989,6 +1027,8 @@ async function openSettings() {
   $('s-wallrotate').value = settings.wallRotate || 'never';
   $('s-wallblur').value = settings.wallBlur || 0;
   $('s-walldim').value = settings.wallDim || 0;
+  $('s-wallfit').value = settings.wallFit || 'smart';
+  $('s-wallpolish').checked = settings.wallPolish !== false;
   $('s-walleverywhere').checked = !!settings.wallEverywhere;
   $('s-tileshape').value = settings.tileShape || 'circle';
   $('s-tilesize').value = settings.tileSize || 44;

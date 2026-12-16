@@ -39,20 +39,22 @@ const owner = {
 // ---------- PIN lock ----------
 let unlocked = false;
 const hash = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
+// PINs made before the panel became owner-account-only are cleared once, so the owner can make a fresh one.
+const PIN_VERSION = 2;
 const lock = {
-  hasPin: () => !!readJson('admin.json', {}).hash,
+  hasPin: () => { const a = readJson('admin.json', {}); return !!a.hash && a.v === PIN_VERSION; },
   isUnlocked: () => unlocked,
   setPin(pin, oldPin) {
     if (!/^\d{4,8}$/.test(String(pin))) throw new Error('The PIN must be 4 to 8 numbers.');
     if (lock.hasPin() && !unlocked && !lock.check(oldPin)) throw new Error('Wrong PIN.');
     const salt = crypto.randomBytes(16).toString('hex');
-    writeJson('admin.json', { salt, hash: hash(pin, salt) });
+    writeJson('admin.json', { salt, hash: hash(pin, salt), v: PIN_VERSION });
     unlocked = true;
     return true;
   },
   check(pin) {
     const a = readJson('admin.json', {});
-    if (!a.hash) return false;
+    if (!a.hash || a.v !== PIN_VERSION) return false;
     const ok = crypto.timingSafeEqual(Buffer.from(hash(pin, a.salt), 'hex'), Buffer.from(a.hash, 'hex'));
     return ok;
   },
