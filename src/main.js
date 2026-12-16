@@ -830,6 +830,12 @@ function registerIpc() {
   ipcMain.handle('shot:copy', (_e, dataUrl) => { clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)); return true; });
   ipcMain.handle('shot:save', (_e, dataUrl) => saveShot(dataUrl));
   ipcMain.handle('downloads:list', () => downloads.list());
+  ipcMain.on('downloads:popup', (_e, rect, auto) => openDlPopup(rect, auto));
+  ipcMain.on('downloads:popup-close', () => closeDlPopup());
+  ipcMain.on('downloads:popup-size', (_e, h) => placeDlPopup(Number(h) || 0));
+  // the mouse is over it: keep it open, and close it like a normal pop-up when you click elsewhere
+  ipcMain.on('downloads:popup-keep', () => { clearTimeout(dlHide); if (dlPopup && !dlPopup.isDestroyed()) dlPopup.__auto = false; });
+  ipcMain.on('downloads:show-all', () => { closeDlPopup(); send('open-panel', 'downloads'); });
   ipcMain.handle('downloads:act', (_e, id, what) => downloads.act(id, what));
   ipcMain.handle('downloads:clear', () => downloads.clearFinished());
   ipcMain.handle('adblock:site', (_e, allow) => {
@@ -869,7 +875,7 @@ function createWindow() {
     setTimeout(() => send('toast', 'New: Ask AI now sees your whole browser and remembers what it sees (on this computer only). Change it in Settings › Browsing & privacy.'), 4000);
   }
   startSync();
-  if (!downloadsReady) { downloadsReady = true; downloads.attach(electronSession.defaultSession, (list) => send('downloads', list)); }
+  if (!downloadsReady) { downloadsReady = true; downloads.attach(electronSession.defaultSession, (list) => { send('downloads', list); if (dlPopup && !dlPopup.isDestroyed()) dlPopup.webContents.send('downloads', list); }); }
   startAdblock();
   ui.loadFile(path.join(__dirname, 'ui', 'index.html'));
   ui.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
@@ -901,9 +907,48 @@ function createWindow() {
     sendFullscreenState();
   });
   win.on('closed', () => { win = null; uiReady = false; tabs.clear(); panels.clear(); panelOpen = null; split = null; });
+  for (const ev of ['move', 'resize', 'minimize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => closeDlPopup());
 }
 
 let downloadsReady = false;
+
+// ---------- download pop-up (like Chrome's): a small window under the toolbar's download button ----------
+let dlPopup = null, dlHide = null, dlAnchor = null, dlBlurAt = 0;
+const DLP_W = 380;
+function placeDlPopup(height) {
+  if (!dlPopup || dlPopup.isDestroyed() || !win || !dlAnchor) return;
+  const c = win.getContentBounds();
+  const x = Math.round(c.x + Math.min(c.width - 8, dlAnchor.right + 12) - DLP_W);
+  const y = Math.round(c.y + dlAnchor.bottom);
+  dlPopup.setBounds({ x: Math.max(c.x, x), y, width: DLP_W, height: Math.min(520, Math.max(90, height || dlPopup.getBounds().height)) });
+}
+function closeDlPopup() { clearTimeout(dlHide); if (dlPopup && !dlPopup.isDestroyed()) dlPopup.close(); dlPopup = null; }
+// auto: opened by a new download (doesn't take focus, hides itself after a few seconds unless hovered)
+function openDlPopup(rect, auto) {
+  if (!win || !rect) return;
+  if (dlPopup && !dlPopup.isDestroyed() && !auto && dlPopup.isVisible()) { closeDlPopup(); return; } // clicking the button again closes it
+  if (!auto && Date.now() - dlBlurAt < 300) return; // that click on the button is what just closed it
+  dlAnchor = rect;
+  if (!dlPopup || dlPopup.isDestroyed()) {
+    dlPopup = new BrowserWindow({
+      parent: win, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
+      resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
+      width: DLP_W, height: 140, title: 'Downloads',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
+    });
+    dlPopup.loadFile(path.join(__dirname, 'ui', 'downloads.html'));
+    dlPopup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    dlPopup.on('blur', () => { if (!dlPopup?.__auto) { dlBlurAt = Date.now(); closeDlPopup(); } });
+    dlPopup.on('closed', () => { dlPopup = null; clearTimeout(dlHide); });
+    dlPopup.once('ready-to-show', () => { placeDlPopup(); if (dlPopup.__auto) dlPopup.showInactive(); else { dlPopup.show(); dlPopup.focus(); } });
+  } else {
+    placeDlPopup();
+    if (auto) dlPopup.showInactive(); else { dlPopup.show(); dlPopup.focus(); }
+  }
+  dlPopup.__auto = !!auto;
+  clearTimeout(dlHide);
+  if (auto) dlHide = setTimeout(closeDlPopup, 6000);
+}
 // after syncing, tell the browser if settings or chats came in from the account
 async function afterSync(p) {
   const st = await p;

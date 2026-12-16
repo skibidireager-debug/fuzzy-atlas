@@ -1222,6 +1222,7 @@ function dlStatus(d) {
 }
 function renderDownloads() {
   renderPanels();
+  renderDlBtn();
   if (panelId !== 'downloads') return;
   $('dl-list').innerHTML = dlList.length ? dlList.map((d) => {
     const pct = d.total ? Math.round((d.received / d.total) * 100) : 0;
@@ -1249,10 +1250,31 @@ $('dl-list').onclick = async (e) => {
 };
 $('dl-clear').onclick = async () => { dlList = await M.downloads.clear(); renderDownloads(); };
 $('dl-folder').onclick = () => M.downloads.act(0, 'folder');
+// toolbar download button with a progress circle, and the pop-up (like Chrome's)
+const appStart = Date.now();
+const RING = 2 * Math.PI * 15;
+function renderDlBtn() {
+  const b = $('dl-btn');
+  const active = dlList.filter((d) => d.state === 'progressing');
+  b.classList.toggle('hidden', !active.length && !dlList.some((d) => (d.start || 0) >= appStart));
+  const total = active.reduce((n, d) => n + (d.total || 0), 0), got = active.reduce((n, d) => n + (d.received || 0), 0);
+  b.classList.toggle('busy', active.length > 0);
+  b.classList.toggle('unknown', active.length > 0 && !total);
+  const bar = b.querySelector('.bar');
+  bar.style.strokeDasharray = RING;
+  bar.style.strokeDashoffset = RING * (1 - (total ? Math.min(1, got / total) : 0.25));
+  b.title = active.length ? `Downloading ${active.length === 1 ? active[0].name : active.length + ' files'}… ${total ? Math.round((got / total) * 100) + '%' : ''}` : 'Downloads';
+}
+const dlRect = () => { const r = $('dl-btn').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+$('dl-btn').onclick = () => M.downloadsPopup(dlRect(), false);
+M.onEvent('open-panel', (id) => setPanel(id));
 M.onEvent('downloads', (l) => {
-  const started = l.length > dlList.length && l[0]?.state === 'progressing';
+  const known = new Map(dlList.map((d) => [d.id, d.state]));
+  const started = l.find((d) => d.state === 'progressing' && !known.has(d.id));
+  const finished = l.some((d) => d.state === 'completed' && known.get(d.id) === 'progressing');
   dlList = l; renderDownloads();
-  if (started) toast(`Downloading ${l[0].name}…`);
+  if (started) requestAnimationFrame(() => M.downloadsPopup(dlRect(), true)); // show what's downloading, like other browsers
+  if (finished) { const b = $('dl-btn'); b.classList.remove('done'); void b.offsetWidth; b.classList.add('done'); }
 });
 M.downloads.list().then((l) => { dlList = l; renderPanels(); }).catch(() => {});
 

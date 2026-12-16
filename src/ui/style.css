@@ -701,3 +701,16 @@ label.col textarea { width: 100%; }
 .ae-top input:not([type=color]), .asst-edit .row > input, .style-row select { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) * .6); background: var(--bg); color: var(--text); font: inherit; outline: none; }
 .ae-top input:not([type=color]):focus, .asst-edit .row > input:focus, .style-row select:focus { border-color: var(--brand1); }
 .style-row select { height: 32px; min-width: 110px; }
+
+/* download button with a progress circle (toolbar) */
+.dl-btn { position: relative; }
+.dl-btn .dl-ring { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); transform: rotate(-90deg); fill: none; stroke-width: 3; opacity: 0; transition: opacity .2s; }
+.dl-btn .dl-ring .track { stroke: var(--border); }
+.dl-btn .dl-ring .bar { stroke: var(--brand1); stroke-linecap: round; transition: stroke-dashoffset .3s; }
+.dl-btn.busy .dl-ring { opacity: 1; }
+.dl-btn.unknown .dl-ring { animation: dlSpin 1s linear infinite; }
+@keyframes dlSpin { to { transform: rotate(270deg); } }
+.dl-btn .dl-arrow { width: 16px; height: 16px; position: relative; }
+.dl-btn.busy .dl-arrow { color: var(--brand1); }
+.dl-btn.done { animation: dlDone 1.2s ease; }
+@keyframes dlDone { 0% { color: var(--text); } 25% { color: #16a34a; transform: scale(1.18); } 50% { transform: scale(1); } 100% { color: var(--text); } }

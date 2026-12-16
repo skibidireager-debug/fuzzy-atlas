@@ -97,6 +97,11 @@ contextBridge.exposeInMainWorld('fuzzy', {
     copy: (dataUrl) => ipcRenderer.invoke('shot:copy', dataUrl),
     save: (dataUrl) => ipcRenderer.invoke('shot:save', dataUrl),
   },
+  downloadsPopup: (rect, auto) => ipcRenderer.send('downloads:popup', rect, auto),
+  downloadsPopupClose: () => ipcRenderer.send('downloads:popup-close'),
+  downloadsPopupSize: (h) => ipcRenderer.send('downloads:popup-size', h),
+  downloadsPopupKeep: () => ipcRenderer.send('downloads:popup-keep'),
+  downloadsShowAll: () => ipcRenderer.send('downloads:show-all'),
   downloads: {
     list: () => ipcRenderer.invoke('downloads:list'),
     act: (id, what) => ipcRenderer.invoke('downloads:act', id, what),

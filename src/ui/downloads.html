@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Downloads</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="downloads.css" />
+</head>
+<body class="dlp">
+  <div class="dlp-card" id="card">
+    <div class="dlp-head">
+      <b>Downloads</b>
+      <div>
+        <button class="dlp-link" id="dlp-folder" title="Open your Downloads folder">Folder</button>
+        <button class="dlp-link" id="dlp-all">Show all</button>
+      </div>
+    </div>
+    <div id="dlp-list"></div>
+  </div>
+  <script src="downloads.js"></script>
+</body>
+</html>
