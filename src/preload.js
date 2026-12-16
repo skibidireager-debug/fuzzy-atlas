@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld('fuzzy', {
     copy: (dataUrl) => ipcRenderer.invoke('shot:copy', dataUrl),
     save: (dataUrl) => ipcRenderer.invoke('shot:save', dataUrl),
   },
+  wallpaperImage: (url) => ipcRenderer.invoke('wallpaper:image', url),
   downloadsPopup: (rect, auto) => ipcRenderer.send('downloads:popup', rect, auto),
   downloadsPopupClose: () => ipcRenderer.send('downloads:popup-close'),
   downloadsPopupSize: (h) => ipcRenderer.send('downloads:popup-size', h),

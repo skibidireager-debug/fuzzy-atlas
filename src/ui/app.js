@@ -544,6 +544,8 @@ function applyFeatures(s) {
 }
 
 // ---------- wallpaper ----------
+// the accent colour: the wallpaper's own colour (if matching is on), otherwise the one you picked
+const wallAccent = (s, bg) => (s.autoAccent !== false && s.wallAccents?.[bg]) || s.accent || '#3b82f6';
 const isMedia = (u) => /^(https?|file):\/\//.test(u || '');
 const isVideo = (u) => /\.(mp4|webm|mov)(\?|$)/i.test(u || '');
 let wallCurrent = null;
@@ -559,6 +561,7 @@ function pickWallpaper(s, fresh) {
 }
 function applyWallpaper(s, fresh) {
   const bg = pickWallpaper(s, fresh);
+  document.documentElement.style.setProperty('--brand1', wallAccent(s, bg));
   const nt = $('newtab');
   const wall = $('wall');
   const media = isMedia(bg);
@@ -829,9 +832,9 @@ $('s-font-custom').addEventListener('input', () => {
 
 function renderSwatches() {
   $('accent-swatches').innerHTML = ACCENTS.map((c) => `<button class="swatch" data-c="${c}" style="background:${c}"></button>`).join('');
-  $('accent-swatches').querySelectorAll('.swatch').forEach((b) => (b.onclick = () => { $('s-accent').value = b.dataset.c; previewLook(); }));
+  $('accent-swatches').querySelectorAll('.swatch').forEach((b) => (b.onclick = () => setAccent(b.dataset.c)));
   $('bg-swatches').innerHTML = Object.entries(BACKGROUNDS).map(([k, v]) => `<button class="swatch bg ${k === 'none' ? 'none' : ''}" data-bg="${k}" title="${k}" style="background:${v === 'none' ? 'var(--bg)' : v}"></button>`).join('');
-  $('bg-swatches').querySelectorAll('.swatch').forEach((b) => (b.onclick = () => { draftBg = b.dataset.bg; $('s-bg-url').value = ''; previewLook(); }));
+  $('bg-swatches').querySelectorAll('.swatch').forEach((b) => (b.onclick = () => { draftBg = b.dataset.bg; $('s-bg-url').value = ''; previewLook(); matchWallpaper(null, false); }));
 }
 renderSwatches();
 
@@ -892,6 +895,8 @@ function lookFromForm() {
     wallDim: Number($('s-walldim').value),
     wallEverywhere: $('s-walleverywhere').checked,
     wallpapers: draftWalls,
+    autoAccent: $('s-autoaccent').checked,
+    wallAccents: draftWallAccents,
     toolbarColor: draftToolbarColor,
     tileShape: $('s-tileshape').value,
     tileSize: Number($('s-tilesize').value),
@@ -906,6 +911,7 @@ function lookFromForm() {
 }
 function previewLook() {
   const l = lookFromForm();
+  markAccent();
   $('s-width-val').textContent = l.sidebarWidth + 'px';
   $('s-font-val').textContent = l.fontSize;
   $('s-radius-val').textContent = l.radius;
@@ -917,7 +923,12 @@ function previewLook() {
   document.querySelectorAll('#bg-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.bg === l.background));
   applyLook({ ...settings, ...l });
 }
-['s-theme', 's-accent', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-rail', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
+$('s-accent').addEventListener('input', () => setAccent($('s-accent').value));
+$('s-accent2').addEventListener('input', () => setAccent($('s-accent2').value));
+$('s-autoaccent').addEventListener('change', () => { if ($('s-autoaccent').checked) matchWallpaper(null, true); else previewLook(); });
+let bgUrlTimer;
+$('s-bg-url').addEventListener('input', () => { clearTimeout(bgUrlTimer); bgUrlTimer = setTimeout(() => matchWallpaper($('s-bg-url').value.trim() || null, true), 700); });
+['s-theme', 's-side', 's-width', 's-font', 's-compact', 's-greeting', 's-bg-url', 's-links', 's-font-family', 's-toolbar', 's-radius', 's-tabstyle', 's-anim', 's-clock', 's-bganim', 's-logo', 's-recent', 's-ainame', 's-24h', 's-home', 's-rail', 's-css', 's-fshide', 's-wallrotate', 's-wallblur', 's-walldim', 's-walleverywhere', 's-tileshape', 's-tilesize', 's-showgreet', 's-showsearch', 's-chatstyle', 's-avatar', 's-sparkles', 's-domainonly'].forEach((id) => $(id).addEventListener('input', previewLook));
 
 async function openSettings() {
   settings = await M.getSettings();
@@ -989,6 +1000,8 @@ async function openSettings() {
   $('s-sparkles').checked = !!settings.sparkles;
   $('s-domainonly').checked = !!settings.addressDomainOnly;
   renderWallGallery();
+  draftWallAccents = { ...(settings.wallAccents || {}) };
+  $('s-autoaccent').checked = settings.autoAccent !== false;
   $('s-status').textContent = '';
   $('app-version').textContent = await M.version();
   $('set-me-emoji').textContent = settings.profileEmoji || '🦊';
@@ -996,6 +1009,10 @@ async function openSettings() {
   refreshDefaultStatus();
   showProviderGroups();
   previewLook();
+  // the Look colour shows the colour you're seeing now
+  $('s-accent').value = wallAccent({ ...settings, wallAccents: draftWallAccents }, shownWall());
+  matchWallpaper(null, false);
+  matchMissing();
   await renderMemories();
   $('modal').classList.remove('hidden');
   M.overlay(true);
@@ -1013,6 +1030,69 @@ async function renderMemories() {
 $('settings-btn').onclick = openSettings;
 $('home').onclick = () => M.command('home');
 let draftWalls = [];
+let draftWallAccents = {};
+// ---- matching colour: read the picture's colours, suggest them, use the best one ----
+const paletteCache = new Map();
+async function wallPalette(url) {
+  if (!isMedia(url) || isVideo(url)) return null;
+  if (paletteCache.has(url)) return paletteCache.get(url);
+  const job = (async () => {
+    const src = await M.wallpaperImage(url).catch(() => null);
+    if (!src) return null;
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return window.palette(img);
+  })().catch(() => null);
+  paletteCache.set(url, job);
+  const r = await job;
+  if (!r) paletteCache.delete(url);
+  return r;
+}
+const shownWall = () => pickWallpaper({ ...settings, ...lookFromForm() }, false);
+// called when you choose a wallpaper (chosen = true) or open Settings (just show its colours)
+async function matchWallpaper(url, chosen) {
+  const want = url || shownWall();
+  const media = isMedia(want);
+  $('wm-preview').style.backgroundImage = media && !isVideo(want) ? `url("${want.replace(/"/g, '%22')}")` : '';
+  $('wm-preview').classList.toggle('none', !media || isVideo(want));
+  $('wall-swatches').innerHTML = '';
+  if (!media) { $('wm-label').textContent = 'Choose a picture above to get matching colours'; $('wm-note').textContent = ''; return; }
+  if (isVideo(want)) { $('wm-label').textContent = 'Videos don\'t get a matching colour yet'; $('wm-note').textContent = 'Pick a colour yourself.'; return; }
+  $('wm-label').textContent = 'Reading the colours…'; $('wm-note').textContent = '';
+  const pal = await wallPalette(want);
+  if (want !== (url || shownWall())) return; // you picked something else meanwhile
+  if (!pal) { $('wm-label').textContent = 'Couldn\'t read this picture\'s colours'; $('wm-note').textContent = 'Pick a colour yourself.'; return; }
+  $('wm-label').textContent = 'Colours from your picture';
+  $('wall-swatches').innerHTML = pal.colors.map((c) => `<button class="swatch" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
+  $('wall-swatches').querySelectorAll('.swatch').forEach((b) => (b.onclick = () => setAccent(b.dataset.c)));
+  if (chosen && $('s-autoaccent').checked) {
+    setAccent(pal.accent, want);
+    $('wm-note').textContent = '✓ Matched to your picture. Tap another colour to change it.';
+  }
+  markAccent();
+}
+// set the accent; with matching on, this picture remembers it
+function setAccent(c, forWall) {
+  $('s-accent').value = c;
+  if ($('s-autoaccent').checked) { const w = forWall || shownWall(); if (isMedia(w)) draftWallAccents = { ...draftWallAccents, [w]: c }; }
+  previewLook();
+}
+function markAccent() {
+  const c = $('s-accent').value;
+  $('s-accent2').value = c;
+  document.querySelectorAll('#wall-swatches .swatch').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+}
+// pictures added before this feature: keep the colour you have on the current one, match the rest
+async function matchMissing() {
+  const shown = shownWall();
+  if (isMedia(shown) && !draftWallAccents[shown]) draftWallAccents = { ...draftWallAccents, [shown]: settings.accent || '#3b82f6' };
+  for (const u of draftWalls) {
+    if (draftWallAccents[u] || isVideo(u)) continue;
+    const pal = await wallPalette(u);
+    if (pal) draftWallAccents = { ...draftWallAccents, [u]: pal.accent };
+  }
+}
 let draftToolbarColor = '';
 function renderWallGallery() {
   $('wall-gallery').innerHTML = draftWalls.length ? draftWalls.map((u) => {
@@ -1026,7 +1106,7 @@ function renderWallGallery() {
       if ($('s-bg-url').value === t.dataset.u) $('s-bg-url').value = '';
       renderWallGallery(); previewLook(); return;
     }
-    $('s-bg-url').value = t.dataset.u; previewLook();
+    $('s-bg-url').value = t.dataset.u; previewLook(); matchWallpaper(t.dataset.u, true);
   }));
 }
 $('pick-wallpaper').onclick = async (e) => {
@@ -1036,6 +1116,8 @@ $('pick-wallpaper').onclick = async (e) => {
   draftWalls = [...draftWalls, ...urls];
   $('s-bg-url').value = urls[0];
   renderWallGallery(); previewLook();
+  matchWallpaper(urls[0], true);
+  for (const u of urls.slice(1)) wallPalette(u).then((p) => { if (p && !draftWallAccents[u]) draftWallAccents = { ...draftWallAccents, [u]: p.accent }; });
 };
 $('s-toolbarcolor').addEventListener('input', () => { draftToolbarColor = $('s-toolbarcolor').value; previewLook(); });
 $('toolbarcolor-clear').onclick = (e) => { e.preventDefault(); draftToolbarColor = ''; previewLook(); };

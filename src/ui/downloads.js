@@ -64,7 +64,7 @@ M.onEvent('downloads', render);
 M.getSettings().then((s) => {
   const r = document.documentElement;
   r.dataset.theme = s.theme || 'system';
-  r.style.setProperty('--brand1', s.accent || '#3b82f6');
+  r.style.setProperty('--brand1', (s.autoAccent !== false && s.wallAccents?.[s.background]) || s.accent || '#3b82f6');
   window.useFont(r, s.fontFamily || 'caveat', s.fontSize);
   r.style.setProperty('--radius', (s.radius ?? 14) + 'px');
 }).catch(() => {});

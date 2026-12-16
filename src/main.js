@@ -1,7 +1,7 @@
 // Fuzzy Atlas: main process. Owns the window, the tabs (web pages) and the AI calls.
 const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, nativeImage, dialog, session: electronSession } = require('electron');
 const fs = require('fs');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const path = require('path');
 const { settings, memories, history, session, file: dataFile } = require('./store');
 const { chatStream, listModels, takeSwitch } = require('./ai');
@@ -758,6 +758,31 @@ function registerIpc() {
       fs.copyFileSync(src, dest);
       return pathToFileURL(dest).href;
     });
+  });
+  // the wallpaper as a data: link, so Settings can read its colours (only your saved wallpapers, or a picture link)
+  const IMG_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.heic': 'image/heic' };
+  ipcMain.handle('wallpaper:image', async (_e, url) => {
+    try {
+      const MAX = 30 * 1024 * 1024;
+      if (/^file:/i.test(url)) {
+        const p = path.resolve(fileURLToPath(url));
+        const dir = path.dirname(dataFile('x'));
+        const type = IMG_TYPES[path.extname(p).toLowerCase()];
+        if (!type || path.dirname(p) !== dir || !path.basename(p).startsWith('wallpaper-')) return null;
+        if (fs.statSync(p).size > MAX) return null;
+        return `data:${type};base64,` + fs.readFileSync(p).toString('base64');
+      }
+      if (/^https?:/i.test(url)) {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+        const r = await fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(t));
+        const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+        if (!r.ok || !type.startsWith('image/')) return null;
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > MAX) return null;
+        return `data:${type};base64,` + buf.toString('base64');
+      }
+    } catch {}
+    return null;
   });
   ipcMain.handle('settings:export', async () => {
     const r = await dialog.showSaveDialog(win, { title: 'Save my Fuzzy Atlas setup', defaultPath: 'fuzzy-atlas-setup.json' });

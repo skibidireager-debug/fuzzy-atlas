@@ -310,6 +310,16 @@
           <div id="wall-gallery" class="wall-gallery"></div>
           <div class="row"><button class="small" id="pick-wallpaper">＋ Add pictures or videos from my computer…</button></div>
           <label class="row">Or a picture link <input id="s-bg-url" placeholder="https://… (an image address)" /></label>
+          <h3>Matching colour</h3>
+          <label class="row check"><input type="checkbox" id="s-autoaccent" /> Give the browser a colour that matches my wallpaper</label>
+          <div id="wall-match" class="wall-match">
+            <div class="wm-preview" id="wm-preview"></div>
+            <div class="wm-side">
+              <span class="wm-label" id="wm-label">Colours from your picture</span>
+              <div class="wm-row"><div id="wall-swatches" class="swatches"></div><label class="wm-any" title="Pick any colour"><input type="color" id="s-accent2" />Any colour…</label></div>
+              <span class="hint" id="wm-note"></span>
+            </div>
+          </div>
           <h3>Colour backgrounds</h3>
           <div class="row"><div id="bg-swatches" class="swatches"></div></div>
           <h3>Effects</h3>
@@ -553,6 +563,7 @@
 
   <style id="custom-css"></style>
   <script src="fonts.js"></script>
+  <script src="palette.js"></script>
   <script src="markdown.js"></script>
   <script src="app.js"></script>
 </body>

@@ -60,6 +60,8 @@ const DEFAULT_SETTINGS = {
   customCss: '',
   // wallpaper
   wallpapers: [],                  // your own pictures/videos (file:// or https://)
+  autoAccent: true,                // match the accent colour to the wallpaper
+  wallAccents: {},                 // wallpaper link -> its colour (matched from the picture, or the one you picked for it)
   wallRotate: 'never',             // 'never' | 'newtab' | 'daily'
   wallBlur: 0,
   wallDim: 0,
