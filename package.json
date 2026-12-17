@@ -1,22 +1,42 @@
 {
   "name": "fuzzy-atlas",
   "productName": "Fuzzy Atlas",
-  "version": "0.10.3",
-  "description": "An AI web browser with a built-in chat sidebar (ChatGPT or Claude).",
-  "main": "src/main.js",
+  "version": "1.0.0",
+  "description": "A fast, good-looking web browser with your Google account, wallpapers, a sidebar of your own sites, and Claude to help.",
+  "main": "src/main/index.js",
+  "author": "Fuzzy Atlas",
+  "license": "MIT",
+  "updateRepo": "skibidireager-debug/fuzzy-atlas",
+  "repository": "https://github.com/skibidireager-debug/fuzzy-atlas",
   "scripts": {
     "start": "electron .",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "mcpb": "node scripts/build-mcpb.js",
+    "test": "node test/run.js",
+    "dist:mac": "node scripts/build-mcpb.js && electron-builder --mac",
+    "dist:win": "node scripts/build-mcpb.js && electron-builder --win"
   },
   "build": {
     "appId": "app.fuzzyatlas.browser",
     "productName": "Fuzzy Atlas",
     "files": [
       "src/**/*",
-      "package.json"
+      "assets/**/*",
+      "package.json",
+      "!**/*.map"
     ],
+    "extraResources": [
+      {
+        "from": "build/fuzzy-atlas.mcpb",
+        "to": "fuzzy-atlas.mcpb"
+      }
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
     "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "dmg",
@@ -25,21 +45,29 @@
           ]
         }
       ],
-      "category": "public.app-category.productivity",
-      "icon": "build/icon.png",
-      "extendInfo": {}
+      "extendInfo": {
+        "NSCameraUsageDescription": "Websites you allow (like Google Meet) can use your camera.",
+        "NSMicrophoneUsageDescription": "Websites you allow (like Google Meet) can use your microphone.",
+        "NSLocationWhenInUseUsageDescription": "Websites you allow (like Google Maps) can see your location.",
+        "NSLocationUsageDescription": "Websites you allow (like Google Maps) can see your location.",
+        "NSBluetoothAlwaysUsageDescription": "Websites may ask to connect to Bluetooth devices.",
+        "NSAudioCaptureUsageDescription": "Websites you allow can share your computer's sound.",
+        "LSApplicationCategoryType": "public.app-category.productivity"
+      }
+    },
+    "dmg": {
+      "artifactName": "Fuzzy-Atlas-${version}.dmg"
     },
     "win": {
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "nsis",
           "arch": [
-            "x64",
-            "arm64"
+            "x64"
           ]
         }
-      ],
-      "icon": "build/icon.png"
+      ]
     },
     "nsis": {
       "oneClick": true,
@@ -49,15 +77,13 @@
       "shortcutName": "Fuzzy Atlas",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "include": "build/installer.nsh",
       "artifactName": "Fuzzy-Atlas-${version}-Windows.exe"
     },
-    "directories": {
-      "buildResources": "build",
-      "output": "dist"
-    },
-    "dmg": {
-      "artifactName": "Fuzzy-Atlas-${version}.dmg"
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Network"
     },
     "protocols": [
       {
@@ -80,20 +106,13 @@
       }
     ]
   },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "tldts": "^7.6.8"
+  },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
-  },
-  "updateRepo": "skibidireager-debug/fuzzy-atlas",
-  "repository": "https://github.com/skibidireager-debug/fuzzy-atlas",
-  "owner": {
-    "uid": "1L8ml9rwfNga3DcxYMmRMtgX7mm2"
-  },
-  "onlineStats": {
-    "projectId": "fuzzy-atlas",
-    "apiKey": "AIzaSyDsjY0eSW7aqj00jMYyLUe5j6VSb5dxW3I"
-  },
-  "dependencies": {
-    "@ghostery/adblocker-electron": "^2.20.3"
   }
 }

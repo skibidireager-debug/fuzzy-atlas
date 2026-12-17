@@ -1,574 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
-  <title>Fuzzy Atlas</title>
-  <link rel="stylesheet" href="style.css" />
+<meta charset="utf-8">
+<title>Fuzzy Atlas</title>
+<link rel="stylesheet" href="ui.css">
+<script src="atlas://shared/icons.js"></script>
 </head>
-<body>
-  <header id="topbar">
-    <div id="tabstrip">
-      <div id="tabs"></div>
-      <button id="newtab-btn" class="icon-btn" title="New tab (Ctrl/Cmd+T)">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
-      <button id="organize-btn" class="icon-btn" title="Sort my tabs into groups (AI)"><svg viewBox="0 0 24 24"><path d="M4 6h7M4 12h11M4 18h7"/><path d="M18 3l.9 2.1L21 6l-2.1.9L18 9l-.9-2.1L15 6l2.1-.9z"/></svg></button>
-    </div>
-    <div id="navbar">
-      <button id="back" class="icon-btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-      <button id="forward" class="icon-btn" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
-      <button id="home" class="icon-btn" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
-      <button id="reload" class="icon-btn" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-      <form id="address-form">
-        <input id="address" spellcheck="false" autocomplete="off" placeholder="Search or type a web address" />
-        <div id="omni" class="hidden"></div>
-      </form>
-      <span id="toast" class="toast-pill hidden"></span>
-      <button id="tr-offer" class="pill-btn tr hidden" title="Translate this page"><span class="tr-ic">文A</span> <span id="tr-text">Translate</span><i id="tr-x" title="Not now">×</i></button>
-      <button id="pip-btn" class="icon-btn hidden" title="Pop out video"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" class="fill"/></svg></button>
-      <button id="shield-btn" class="icon-btn shield" title="Ad blocker"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><b id="shield-count"></b></button>
-      <button id="split-btn" class="icon-btn" title="Split view: two sites side by side"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></button>
-      <button id="shot-btn" class="icon-btn" title="Screenshot (Ctrl/Cmd+Shift+S)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-      <button id="dl-btn" class="icon-btn dl-btn hidden" title="Downloads"><svg viewBox="0 0 36 36" class="dl-ring"><circle class="track" cx="18" cy="18" r="15"/><circle class="bar" cx="18" cy="18" r="15"/></svg><svg viewBox="0 0 24 24" class="dl-arrow"><path d="M12 5v10M8 11l4 4 4-4M6 19h12"/></svg></button>
-      <button id="update-btn" class="pill-btn update hidden" title="A new version of Fuzzy Atlas is ready">✨ <span>Update</span></button>
-      <button id="ask-btn" class="pill-btn" title="Open the AI sidebar (Ctrl/Cmd+E)">
-        <span class="logo-dot"></span> Ask
-      </button>
-      <button id="ob-return" class="pill-btn update hidden">↩ Back to setup</button>
-      <button id="profile-btn" class="profile-btn" title="Your profile"><span id="profile-emoji">🦊</span><i id="profile-google" class="gdot hidden" title="Google connected"></i></button>
-      <button id="settings-btn" class="icon-btn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    </div>
-  </header>
+<body class="booting">
+  <div id="wall" aria-hidden="true"><div id="wall-media"></div><div id="wall-dim"></div></div>
 
-  <div id="peek-strip"></div>
-  <main>
-    <nav id="rail">
-      <button id="rail-toggle" class="rail-btn" title="Show names"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Pinned</span></button>
-      <div class="rail-sep"></div>
-      <div id="rail-pins"></div>
-      <button id="rail-add" class="rail-btn rail-add" title="Pin this page"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Pin this page</span></button>
-      <div class="rail-sep" id="rail-panels-sep"></div>
-      <div id="rail-panels"></div>
-    </nav>
-    <aside id="panel" class="hidden">
-      <div class="panel-head">
-        <span id="panel-title"></span>
-        <div class="panel-acts">
-          <button id="pn-back" class="icon-btn web-only" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-          <button id="pn-reload" class="icon-btn web-only" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-          <button id="pn-tab" class="icon-btn web-only" title="Open in a tab"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></button>
-          <button id="pn-close" class="icon-btn" title="Close panel"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  <div id="app">
+    <header id="top">
+      <div id="tabstrip">
+        <div class="lights-space"></div>
+        <div id="tabs" role="tablist" aria-label="Tabs"></div>
+        <button id="newtab-btn" class="icon-btn" title="New tab"></button>
+        <div class="strip-fill"></div>
+        <div id="private-badge" hidden></div>
+        <div class="wco-space"></div>
+      </div>
+
+      <div id="toolbar">
+        <button id="back" class="icon-btn" title="Back (right-click for history)"></button>
+        <button id="forward" class="icon-btn" title="Forward"></button>
+        <button id="reload" class="icon-btn" title="Reload"></button>
+        <button id="home" class="icon-btn" title="Home" hidden></button>
+        <div id="omnibox">
+          <button id="site-btn" title="Site information"></button>
+          <input id="address" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Address and search bar">
+          <button id="zoom-chip" class="chip" title="Reset zoom" hidden></button>
+          <button id="shield-btn" class="omni-btn" title="Ad blocker"></button>
+          <button id="star-btn" class="omni-btn" title="Bookmark this page"></button>
+        </div>
+        <div id="claude-pill" hidden><span class="dot"></span><span id="claude-text">Claude is browsing</span><button id="claude-stop">Stop</button></div>
+        <button id="update-btn" class="pill-btn" hidden>Update</button>
+        <button id="split-btn" class="icon-btn" title="Split view" hidden></button>
+        <button id="claude-btn" class="icon-btn" title="Ask Claude"></button>
+        <button id="downloads-btn" class="icon-btn" title="Downloads" hidden><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg><span class="glyph"></span></button>
+        <button id="profile-btn" class="icon-btn" title="Google account"></button>
+        <button id="menu-btn" class="icon-btn" title="Menu"></button>
+      </div>
+
+      <div id="bookmarks-bar" hidden></div>
+
+      <div id="findbar" hidden>
+        <div class="find-box">
+          <input id="find-input" type="text" placeholder="Find on page" spellcheck="false">
+          <span id="find-count"></span>
+          <button id="find-prev" class="icon-btn small" title="Previous"></button>
+          <button id="find-next" class="icon-btn small" title="Next"></button>
+          <button id="find-close" class="icon-btn small" title="Close"></button>
         </div>
       </div>
-      <div id="panel-body">
-        <div id="pn-notes" class="pn-page hidden">
-          <textarea id="notes-text" placeholder="Type anything. Your notes save by themselves."></textarea>
-          <div class="pn-row"><button class="small" id="notes-page">+ Add this page</button><button class="small" id="notes-copy">Copy all</button><span id="notes-saved" class="hint"></span></div>
+    </header>
+
+    <main id="main">
+      <nav id="rail" aria-label="Sidebar">
+        <div id="rail-sites"></div>
+        <button id="rail-add" class="rail-btn" title="Add a site to the sidebar"></button>
+        <div class="rail-fill"></div>
+        <button id="rail-settings" class="rail-btn" title="Sidebar settings"></button>
+      </nav>
+
+      <section id="panel" hidden>
+        <div id="panel-head">
+          <img id="panel-icon" alt="">
+          <span id="panel-title"></span>
+          <button id="panel-back" class="icon-btn small" title="Back"></button>
+          <button id="panel-reload" class="icon-btn small" title="Reload"></button>
+          <button id="panel-tab" class="icon-btn small" title="Open in a tab"></button>
+          <button id="panel-close" class="icon-btn small" title="Close"></button>
         </div>
-        <div id="pn-downloads" class="pn-page hidden">
-          <div class="pn-row"><button class="small" id="dl-folder">Open Downloads folder</button><button class="small" id="dl-clear">Clear finished</button></div>
-          <div id="dl-list"></div>
-        </div>
-        <div id="pn-loading" class="pn-page hidden"><span class="spinner"></span></div>
-      </div>
-    </aside>
-    <div id="content">
-      <div id="split-bar" class="hidden"><i class="l"></i><i class="r"></i></div>
-      <section id="newtab" class="hidden">
-        <div id="wall"></div>
-        <div class="nt-inner">
-          <div id="nt-clock" class="nt-clock hidden"><div class="time"></div><div class="date"></div></div>
-          <div class="nt-logo"><span class="logo-big"></span></div>
-          <h1 id="nt-greeting">What can I help with?</h1>
-          <form id="nt-form" class="composer big">
-            <textarea id="nt-input" rows="1" placeholder="Ask anything, or type a web address"></textarea>
-            <div class="composer-row">
-              <div class="chips">
-                <button type="button" class="chip" id="nt-search">Search the web</button>
-                <button type="button" class="chip" id="nt-agent">Agent: do it for me</button>
-              </div>
-              <button type="submit" class="send-btn" title="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-            </div>
+        <div id="panel-body"></div>
+        <textarea id="notes" hidden spellcheck="true" placeholder="Jot things down. Notes save by themselves and stay on this computer."></textarea>
+        <div id="panel-add" hidden>
+          <h3>Add a site to your sidebar</h3>
+          <p class="muted">It opens next to the page you're on, and stays signed in.</p>
+          <form id="add-form">
+            <input id="add-url" type="text" placeholder="Web address, like web.whatsapp.com" spellcheck="false" autocomplete="off">
+            <input id="add-name" type="text" placeholder="Name (optional)" spellcheck="false" autocomplete="off">
+            <div class="row"><button type="submit" class="primary">Add</button><button type="button" id="add-current" class="ghost">Add this page</button><button type="button" id="add-cancel" class="ghost">Cancel</button></div>
+            <p id="add-error" class="error"></p>
           </form>
-          <div id="nt-answer" class="hidden"></div>
-          <div id="nt-links"></div>
-          <div id="nt-recent"></div>
+          <h4>Popular</h4>
+          <div id="add-suggest"></div>
         </div>
       </section>
-    </div>
+      <div id="panel-resizer" hidden></div>
 
-    <aside id="sidebar" class="hidden">
-      <div class="sb-head">
-        <div class="sb-title">
-          <button id="asst-pick" class="asst-pick" title="Switch assistant"><span id="asst-avatar" class="asst-av">🌐</span><span id="ai-name">Fuzzy Atlas</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-          <span id="provider-badge" class="badge"></span>
-        </div>
-        <div>
-          <button id="sb-history" class="icon-btn" title="Your chats"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg></button>
-          <button id="sb-newchat" class="icon-btn" title="New chat"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
-          <button id="sb-close" class="icon-btn" title="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-        </div>
-      </div>
-      <div id="asst-menu" class="asst-menu hidden"></div>
-      <div id="history-view" class="history-view hidden">
-        <input id="history-search" placeholder="Search your chats" />
-        <div id="history-list"></div>
-      </div>
-      <div id="messages">
-        <div class="empty">
-          <p>Ask about anything in your browser: this page, your other tabs, ChatGPT, or what we talked about before.</p>
-          <div class="suggest">
-            <button class="chip" data-prompt="Summarize this page">Summarize this page</button>
-            <button class="chip" data-prompt="What are the key points on this page?">Key points</button>
-            <button class="chip" data-prompt="Explain this page simply">Explain simply</button>
-          </div>
-        </div>
-      </div>
-      <form id="sb-form" class="composer">
-        <div id="selection-chip" class="sel-chip hidden"></div>
-        <textarea id="sb-input" rows="1" placeholder="Ask anything"></textarea>
-        <div class="composer-row">
-          <div class="chips">
-            <button type="button" class="chip toggle on" id="page-toggle" title="Let the AI see what's in your browser">📄 This page</button>
-            <button type="button" class="chip toggle" id="agent-toggle" title="Let the AI click and type in the browser for you">🤖 Agent</button>
-          </div>
-          <button type="submit" class="send-btn" id="sb-send" title="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-        </div>
-      </form>
-    </aside>
-  </main>
-
-  <div id="modal" class="hidden">
-    <div class="modal-card set-card">
-      <aside class="set-side">
-        <div class="set-me"><span id="set-me-emoji">🦊</span><div><b id="set-me-name">You</b><small>Settings</small></div></div>
-        <nav class="modal-tabs">
-          <button class="mtab" data-sec="sec-profile" data-sub="You, your account and sync"><span class="mi">👤</span>Profile</button>
-          <button class="mtab on" data-sec="sec-ai" data-sub="Pick your AI and make it yours"><span class="mi">✨</span>AI</button>
-          <button class="mtab" data-sec="sec-look" data-sub="Colours, fonts and shapes"><span class="mi">🎨</span>Look</button>
-          <button class="mtab" data-sec="sec-wall" data-sub="Pictures behind your browser"><span class="mi">🖼️</span>Wallpaper</button>
-          <button class="mtab" data-sec="sec-newtab" data-sub="What you see on a new tab"><span class="mi">➕</span>New tab</button>
-          <button class="mtab" data-sec="sec-privacy" data-sub="Ads, what the AI sees, memory and updates"><span class="mi">🔒</span>Browsing &amp; privacy</button>
-          <button class="mtab" data-sec="sec-tools" data-sub="Handy extras built into the browser"><span class="mi">🧰</span>Tools</button>
-          <button class="mtab" data-sec="sec-extras" data-sub="Start-up, backups and custom style"><span class="mi">🎁</span>Extras</button>
-        </nav>
-        <div class="set-brand"><span class="logo-dot small"></span> Fuzzy Atlas</div>
-      </aside>
-      <div class="set-main">
-      <div class="modal-head"><div><h2 id="set-title">AI</h2><p id="set-sub">Pick your AI and make it yours</p></div><button id="modal-close" class="icon-btn" title="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
-      <div class="modal-body">
-        <section id="sec-profile" class="sec hidden">
-          <label class="row">Your name <input id="s-pname" /></label>
-          <label class="row">Your emoji <input id="s-pemoji" maxlength="4" style="max-width:80px" /></label>
-          <div id="acct-box" class="hidden">
-            <h3>Fuzzy Atlas account</h3>
-            <p class="hint" id="acct-status"></p>
-            <div class="row"><button class="small hidden" id="acct-resend">Send the verification email again</button><button class="small" id="acct-out">Sign out</button><button class="small danger" id="acct-delete">Delete my account</button></div>
-            <div id="sync-box" class="hidden">
-              <label class="row check"><input type="checkbox" id="s-sync" /> Save my API keys, AI settings, chats and memories to my account</label>
-              <p class="hint">Sign in on any computer and they come with you. They're stored on the Fuzzy Atlas server without extra encryption, so the person who runs Fuzzy Atlas can see them.</p>
-              <div class="row"><button class="small" id="sync-now">Sync now</button><span class="hint" id="sync-status"></span></div>
-            </div>
-          </div>
-          <h3>Google account</h3>
-          <p class="hint" id="g-status">Checking…</p>
-          <div class="row"><button class="small" id="g-connect">Continue with Google</button><button class="small danger hidden" id="g-disconnect">Sign out of Google</button></div>
-        </section>
-        <section id="sec-ai" class="sec">
-          <label class="row">Use this AI
-            <select id="s-provider">
-              <option value="gemini">Google Gemini (free key)</option>
-              <option value="ollama">Ollama (free, runs on this computer)</option>
-              <option value="openai">ChatGPT (OpenAI, paid key)</option>
-              <option value="anthropic">Claude (Anthropic, paid key)</option>
-            </select>
-          </label>
-
-          <div class="group" data-provider="gemini">
-            <div class="group-title">Google Gemini: free</div>
-            <ol class="steps-help">
-              <li>Go to <a href="#" data-ext="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a> and sign in with a Google account.</li>
-              <li>Click <b>Create API key</b>, then copy it.</li>
-              <li>Paste it below and press <b>Save</b>. No credit card needed for the free tier.</li>
-            </ol>
-            <label class="row">API key <input id="s-gemini-key" type="password" placeholder="AIza..." /></label>
-            <label class="row">Model <input id="s-gemini-model" list="gemini-models" /><button class="small" data-load="gemini">Load models</button></label>
-            <datalist id="gemini-models"></datalist>
-            <p class="hint">Free use has daily limits (roughly a few hundred messages a day on "flash-lite" models). Google may use free-tier chats to improve its products, so don't share private info.</p>
-          </div>
-
-          <div class="group" data-provider="ollama">
-            <div class="group-title">Ollama: free, private, offline</div>
-            <ol class="steps-help">
-              <li>Download and install Ollama from <a href="#" data-ext="https://ollama.com/download">ollama.com/download</a>, then open it.</li>
-              <li>Open Terminal (Mac) or Command Prompt (Windows) and type <code>ollama pull llama3.2</code>, then press Enter. Wait for the download (about 2 GB).</li>
-              <li>Come back here, press <b>Load models</b>, pick the model, and Save.</li>
-            </ol>
-            <label class="row">Model <input id="s-ollama-model" list="ollama-models" /><button class="small" data-load="ollama">Load models</button></label>
-            <datalist id="ollama-models"></datalist>
-            <label class="row">Address <input id="s-ollama-url" /></label>
-            <p class="hint">Needs a reasonably modern computer (8 GB memory or more). Small models are less clever than ChatGPT, especially in Agent mode.</p>
-          </div>
-
-          <div class="group" data-provider="openai">
-            <div class="group-title">ChatGPT (OpenAI)</div>
-            <label class="row">API key <input id="s-openai-key" type="password" placeholder="sk-..." /></label>
-            <label class="row">Model <input id="s-openai-model" list="openai-models" /><button class="small" data-load="openai">Load models</button></label>
-            <datalist id="openai-models"><option value="gpt-6.2-sol">GPT-6.2 Sol (recommended)</option><option value="gpt-6.3-astra">GPT-6.3 Astra (smartest)</option><option value="gpt-6-luna">GPT-6 Luna (fast and cheap)</option></datalist>
-            <p class="hint">Get a key at <a href="#" data-ext="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a>. Paid per use, separate from ChatGPT Plus.</p>
-          </div>
-
-          <div class="group" data-provider="anthropic">
-            <div class="group-title">Claude (Anthropic)</div>
-            <label class="row">API key <input id="s-anthropic-key" type="password" placeholder="sk-ant-..." /></label>
-            <label class="row">Model <input id="s-anthropic-model" list="anthropic-models" /><button class="small" data-load="anthropic">Load models</button></label>
-            <datalist id="anthropic-models"><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option></datalist>
-            <p class="hint">Get a key at <a href="#" data-ext="https://console.anthropic.com/settings/keys">console.anthropic.com</a>. Paid per use.</p>
-          </div>
-          <p id="s-status" class="hint"></p>
-
-          <h3>Make it yours</h3>
-          <label class="row">Your AI's name <input id="s-ainame" placeholder="Fuzzy Atlas" /></label>
-          <label class="col">What should it know about you?
-            <textarea id="s-aboutme" rows="3" placeholder="For example: I'm a student in Lisbon. I like coding, football and gaming. I'm building a web browser."></textarea></label>
-          <label class="col">How should it reply?
-            <textarea id="s-instructions" rows="3" placeholder="For example: Answer in short bullet points. Explain things simply. Reply in Portuguese when I write in Portuguese."></textarea></label>
-          <div class="style-row">
-            <label>Length <select id="s-length"><option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select></label>
-            <label>Tone <select id="s-tone"><option value="friendly">Friendly</option><option value="casual">Casual</option><option value="professional">Professional</option><option value="funny">Funny</option></select></label>
-            <label class="check"><input type="checkbox" id="s-emojis" /> Emojis</label>
-          </div>
-
-          <h3>Your assistants</h3>
-          <p class="hint">Like custom GPTs: each one has its own name, instructions and model. Switch between them at the top of the Ask AI sidebar.</p>
-          <div id="asst-list" class="asst-list"></div>
-          <button class="small" id="asst-add">+ New assistant</button>
-          <div id="asst-edit" class="asst-edit hidden">
-            <div class="ae-top"><input id="ae-emoji" class="emoji-in" maxlength="4" placeholder="🤖" /><input id="ae-name" placeholder="Name, e.g. Homework helper" /><input type="color" id="ae-color" value="#6366f1" title="Colour" /></div>
-            <textarea id="ae-instr" rows="4" placeholder="What should it do, and how? For example: You help me with maths homework. Explain step by step and let me try first."></textarea>
-            <label class="row">Model <input id="ae-model" placeholder="Same as the main one" /></label>
-            <div class="row"><button class="small primary" id="ae-save">Save assistant</button><button class="small" id="ae-cancel">Cancel</button><button class="small danger hidden" id="ae-delete">Delete</button></div>
-          </div>
-
-          <h3>Chat look</h3>
-          <label class="row">Your bubble colour <input type="color" id="s-chat-accent" /><button class="small" id="s-chat-accent-reset">Use theme colour</button></label>
-          <p class="hint">Bubbles, minimal or cards: Settings › Look › Chat style.</p>
-          <label class="row">Agent step limit <input id="s-steps" type="number" min="1" max="100" /></label>
-        </section>
-
-        <section id="sec-look" class="sec hidden">
-          <h3>Quick looks</h3>
-          <div id="presets" class="presets"></div>
-          <h3>Colours</h3>
-          <label class="row">Theme
-            <select id="s-theme"><option value="system">Match my computer</option><option value="light">Light</option><option value="dark">Dark</option></select>
-          </label>
-          <div class="row">Accent colour
-            <div id="accent-swatches" class="swatches"></div>
-            <input type="color" id="s-accent" title="Pick any colour" />
-          </div>
-          <label class="row">Top bar style
-            <select id="s-toolbar">
-              <option value="plain">Plain</option>
-              <option value="tint">Tinted with my accent colour</option>
-              <option value="gradient">Colourful gradient</option>
-              <option value="glass">Frosted glass</option>
-            </select>
-          </label>
-          <div class="row">Top bar colour <input type="color" id="s-toolbarcolor" /> <button class="small" id="toolbarcolor-clear">Use style instead</button></div>
-          <h3>Text</h3>
-          <input type="hidden" id="s-font-family" />
-          <div id="font-grid" class="font-grid"></div>
-          <label class="row">Or any font on your computer <input id="s-font-custom" placeholder="Type its name, e.g. Comic Sans MS" /></label>
-          <label class="row">Text size <input type="range" id="s-font" min="12" max="20" step="1" /><span id="s-font-val" class="hint"></span></label>
-          <h3>Shape and layout</h3>
-          <label class="row">Roundness <input type="range" id="s-radius" min="0" max="24" step="2" /><span id="s-radius-val" class="hint"></span></label>
-          <label class="row">Tab style
-            <select id="s-tabstyle"><option value="soft">Soft</option><option value="pill">Pills</option><option value="underline">Underline</option></select>
-          </label>
-          <label class="row">AI sidebar on the
-            <select id="s-side"><option value="right">Right</option><option value="left">Left</option></select>
-          </label>
-          <label class="row">Sidebar width <input type="range" id="s-width" min="300" max="640" step="10" /><span id="s-width-val" class="hint"></span></label>
-          <label class="row check"><input type="checkbox" id="s-compact" /> Compact tabs</label>
-          <label class="row check"><input type="checkbox" id="s-anim" /> Smooth animations</label>
-          <label class="row check"><input type="checkbox" id="s-sparkles" /> Sparkles when I click</label>
-          <label class="row check"><input type="checkbox" id="s-domainonly" /> Show only the website name in the address bar</label>
-          <h3>AI chat</h3>
-          <label class="row">Chat style
-            <select id="s-chatstyle"><option value="bubbles">Bubbles</option><option value="minimal">Minimal</option><option value="cards">Cards</option></select>
-          </label>
-          <label class="row">AI avatar <input id="s-avatar" maxlength="4" style="max-width:80px" /> <span class="hint">an emoji, like 🦊 🤖 ✨</span></label>
-          <label class="row check"><input type="checkbox" id="s-fshide" /> Hide tabs and address bar when the window is fullscreen (move the mouse to the top to see them)</label>
-          <p class="hint">Changes preview right away. Press Save to keep them.</p>
-        </section>
-
-        <section id="sec-wall" class="sec hidden">
-          <h3>My wallpapers</h3>
-          <p class="hint">Pick pictures or short videos from your computer. Click one to use it.</p>
-          <div id="wall-gallery" class="wall-gallery"></div>
-          <div class="row"><button class="small" id="pick-wallpaper">＋ Add pictures or videos from my computer…</button></div>
-          <label class="row">Or a picture link <input id="s-bg-url" placeholder="https://… (an image address)" /></label>
-          <h3>Matching colour</h3>
-          <label class="row check"><input type="checkbox" id="s-autoaccent" /> Give the browser a colour that matches my wallpaper</label>
-          <div id="wall-match" class="wall-match">
-            <div class="wm-preview" id="wm-preview"></div>
-            <div class="wm-side">
-              <span class="wm-label" id="wm-label">Colours from your picture</span>
-              <div class="wm-row"><div id="wall-swatches" class="swatches"></div><label class="wm-any" title="Pick any colour"><input type="color" id="s-accent2" />Any colour…</label></div>
-              <span class="hint" id="wm-note"></span>
-            </div>
-          </div>
-          <h3>Colour backgrounds</h3>
-          <div class="row"><div id="bg-swatches" class="swatches"></div></div>
-          <h3>Effects</h3>
-          <label class="row">How photos fit
-            <select id="s-wallfit"><option value="smart">Smart (picks the best look for each photo)</option><option value="fill">Fill the screen</option><option value="fit">Whole photo, with soft blurred edges</option><option value="dreamy">Dreamy blur (looks good with any photo)</option></select>
-          </label>
-          <label class="row check"><input type="checkbox" id="s-wallpolish" /> Make photos look nicer (soft colour glow, vignette and film grain)</label>
-          <label class="row">Change wallpaper
-            <select id="s-wallrotate"><option value="never">Never</option><option value="newtab">Every new tab (shuffle my wallpapers)</option><option value="daily">Every day</option></select>
-          </label>
-          <label class="row">Blur <input type="range" id="s-wallblur" min="0" max="30" step="1" /><span id="s-wallblur-val" class="hint"></span></label>
-          <label class="row">Darken <input type="range" id="s-walldim" min="0" max="70" step="5" /><span id="s-walldim-val" class="hint"></span></label>
-          <label class="row check"><input type="checkbox" id="s-walleverywhere" /> Show the wallpaper behind the whole browser (glassy tabs and sidebar)</label>
-        </section>
-
-        <section id="sec-newtab" class="sec hidden">
-          <label class="row">Greeting <input id="s-greeting" /></label>
-          <label class="row check"><input type="checkbox" id="s-showgreet" /> Show the greeting</label>
-          <label class="row check"><input type="checkbox" id="s-showsearch" /> Show the ask/search box</label>
-          <label class="row">Shortcut shape
-            <select id="s-tileshape"><option value="circle">Circles</option><option value="rounded">Rounded squares</option><option value="square">Squares</option></select>
-          </label>
-          <label class="row">Shortcut size <input type="range" id="s-tilesize" min="32" max="72" step="4" /><span id="s-tilesize-val" class="hint"></span></label>
-          <label class="row">Recently visited shows <input type="number" id="s-recentcount" min="1" max="20" style="max-width:80px" /> pages</label>
-          <h3>Shortcuts</h3>
-          <p class="hint">One per line, as: Name | web address</p>
-          <textarea id="s-links" rows="5" placeholder="YouTube | https://www.youtube.com"></textarea>
-          <label class="row check"><input type="checkbox" id="s-recent" /> Show recently visited pages</label>
-          <label class="row check"><input type="checkbox" id="s-clock" /> Show a clock and date</label>
-          <label class="row check"><input type="checkbox" id="s-24h" /> 24-hour clock</label>
-          <label class="row check"><input type="checkbox" id="s-bganim" /> Gently moving background</label>
-          <label class="row check"><input type="checkbox" id="s-logo" /> Show the Fuzzy Atlas globe</label>
-        </section>
-
-        <section id="sec-privacy" class="sec hidden">
-          <h3>Default browser</h3>
-          <p class="hint" id="default-status"></p>
-          <button class="small" id="make-default">Make Fuzzy Atlas my default browser</button>
-          <label class="row">Search engine
-            <select id="s-search">
-              <option value="https://www.google.com/search?q=%s">Google</option>
-              <option value="https://www.bing.com/search?q=%s">Bing</option>
-              <option value="https://duckduckgo.com/?q=%s">DuckDuckGo</option>
-              <option value="https://search.brave.com/search?q=%s">Brave Search</option>
-              <option value="https://www.ecosia.org/search?q=%s">Ecosia</option>
-            </select>
-          </label>
-          <button class="small" id="clear-history">Clear browsing history</button>
-          <h3>What Ask AI can see</h3>
-          <label class="row">Ask AI can see
-            <select id="s-ai-sees"><option value="all">Everything in the browser</option><option value="page">Only the page I'm on</option></select>
-          </label>
-          <p class="hint">"Everything" means every open tab, a picture of what's on screen, both sides of split view, your side panels (like ChatGPT or WhatsApp), downloads and recent pages. It's sent to your AI service only when you ask it something, and you can switch it off for one question with the 👁 button. Sign-in, payment and banking pages are never read.</p>
-          <h3>Memory</h3>
-          <label class="row check"><input type="checkbox" id="s-memories" /> Remember what Ask AI sees and what we talk about</label>
-          <p class="hint">Short notes, saved only on this computer. Ask AI uses them to remember things from earlier. Sign-in, payment and banking pages are never remembered. Delete any note below.</p>
-          <div id="mem-list"></div>
-          <button class="small danger" id="mem-clear">Delete all memories</button>
-          <h3>User count</h3>
-          <label class="row check"><input type="checkbox" id="s-share" /> Count me as a Fuzzy Atlas user</label>
-          <p class="hint">Sends only a random ID, the app version, Mac or Windows, and when you last opened Fuzzy Atlas to the app owner's private dashboard. No name, email or IP address. Turning it off deletes your entry.</p>
-          <h3>Updates</h3>
-          <p class="hint">You have Fuzzy Atlas <b id="app-version"></b>. It checks for new versions by itself.</p>
-          <button class="small" id="check-update">Check for updates</button> <span id="update-status" class="hint"></span>
-        </section>
-        <section id="sec-tools" class="sec hidden">
-          <h3>Ad blocker</h3>
-          <label class="row check"><input type="checkbox" id="s-adblock" /> Block ads and trackers on websites</label>
-          <p class="hint">Uses the same lists as uBlock and Ghostery. Turn it off for one site from the shield button next to the address bar.</p>
-          <h3>Sleeping tabs</h3>
-          <label class="row">Put tabs I'm not using to sleep after
-            <select id="s-sleep"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select>
-          </label>
-          <p class="hint">Sleeping tabs use no memory or battery. They wake up when you click them. Tabs playing sound never sleep.</p>
-          <h3>Translate</h3>
-          <label class="row check"><input type="checkbox" id="s-offer-tr" /> Offer to translate pages in other languages</label>
-          <label class="row">Translate into
-            <select id="s-tr-to">
-              <option value="">My computer's language</option><option value="en">English</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="nl">Dutch</option><option value="pl">Polish</option><option value="tr">Turkish</option><option value="ru">Russian</option><option value="uk">Ukrainian</option><option value="ar">Arabic</option><option value="hi">Hindi</option><option value="zh-CN">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option>
-            </select>
-          </label>
-          <h3>Sidebar panels</h3>
-          <p class="hint">Apps that open beside any page. They stay signed in and keep playing music while you browse.</p>
-          <div id="s-panels" class="panel-picks"></div>
-        </section>
-        <section id="sec-extras" class="sec hidden">
-          <label class="row">When Fuzzy Atlas opens
-            <select id="s-startup"><option value="newtab">Show a new tab</option><option value="restore">Reopen the tabs I had open</option></select>
-          </label>
-          <label class="row check"><input type="checkbox" id="s-home" /> Show the Home button</label>
-          <label class="row check"><input type="checkbox" id="s-rail" /> Show the pinned sites sidebar</label>
-          <h3>My setup</h3>
-          <p class="hint">Save all your settings to a file (your API keys are never included), load one, or start fresh.</p>
-          <div class="row"><button class="small" id="export-setup">Save my setup…</button><button class="small" id="import-setup">Load a setup…</button><button class="small danger" id="reset-setup">Reset everything</button></div>
-          <div id="admin-settings" class="hidden">
-          <h3>Admin panel</h3>
-          <p class="hint">Your private control room: app info, error log, updates, feature switches and usage stats. Locked with a PIN. Shortcut: <b class="kbd-mod"></b>+Shift+A.</p>
-          <button class="small" id="open-admin">Open admin panel…</button>
-          </div>
-          <h3>Custom style (advanced)</h3>
-          <p class="hint">Paste CSS here to restyle anything in the browser. Example: <code>.tab { border-radius: 0 }</code></p>
-          <textarea id="s-css" rows="5" spellcheck="false" placeholder="/* your CSS */"></textarea>
-        </section>
-      </div>
-      <div class="modal-foot"><button id="s-cancel" class="small">Cancel</button><button id="s-save" class="primary">Save</button></div>
-      </div>
-    </div>
+      <section id="content">
+        <div id="content-frame"></div>
+        <div id="placeholder" hidden></div>
+        <div id="split-handle" hidden></div>
+      </section>
+    </main>
   </div>
 
-  <div id="admin" class="hidden">
-    <div class="modal-card admin-card">
-      <div class="modal-head"><h2><span class="adm-badge">🛡️</span> Admin panel <small class="adm-sub">Owner only</small></h2><div><button id="adm-lockbtn" class="small hidden">Lock</button><button id="adm-close" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div></div>
-      <div id="adm-gate" class="adm-gate">
-        <div class="adm-lock">🔒</div>
-        <p id="adm-gate-msg">Enter your admin PIN</p>
-        <form id="adm-gate-form"><input id="adm-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" /><input id="adm-pin2" class="hidden" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Type it again" /><button class="primary" id="adm-go">Unlock</button></form>
-        <p id="adm-gate-err" class="adm-err"></p>
-        <button id="adm-forgot" class="linkish">Forgot the PIN?</button>
-      </div>
-      <div id="adm-main" class="hidden">
-        <nav class="modal-tabs">
-          <button class="atab on" data-sec="adm-overview"><span class="ai">📊</span>Overview</button>
-          <button class="atab" data-sec="adm-errors"><span class="ai">🐞</span>Error log</button>
-          <button class="atab" data-sec="adm-updates"><span class="ai">✨</span>Updates</button>
-          <button class="atab" data-sec="adm-switches"><span class="ai">🎛️</span>Switches</button>
-          <button class="atab" data-sec="adm-stats"><span class="ai">📈</span>Usage stats</button>
-          <button class="atab" data-sec="adm-online"><span class="ai">🌍</span>Users online</button>
-        </nav>
-        <div class="modal-body">
-          <div id="adm-title" class="adm-title"></div>
-          <section id="adm-overview" class="asec">
-            <div id="adm-info" class="adm-grid"></div>
-            <div class="row"><button class="small" id="adm-opendata">Open data folder</button><button class="small" id="adm-restart">Restart Fuzzy Atlas</button><button class="small" id="adm-changepin">Change PIN</button></div>
-          </section>
-          <section id="adm-errors" class="asec hidden">
-            <div class="row"><button class="small" id="adm-err-refresh">Refresh</button><button class="small" id="adm-err-copy">Copy all</button><button class="small" id="adm-err-test">Add a test entry</button><button class="small danger" id="adm-err-clear">Clear log</button></div>
-            <div id="adm-err-list"></div>
-          </section>
-          <section id="adm-updates" class="asec hidden">
-            <p class="hint">You have version <b id="adm-ver"></b>. Updates come from your GitHub page.</p>
-            <div class="row"><button class="small" id="adm-upd-check">Check now</button><button class="small" id="adm-upd-force">Reinstall latest version</button></div>
-            <p id="adm-upd-status" class="hint"></p>
-            <label class="row check"><input type="checkbox" id="adm-autoupdate" /> Look for updates by itself (at start and every 6 hours)</label>
-          </section>
-          <section id="adm-switches" class="asec hidden">
-            <p class="hint">Turn parts of the browser on or off. Changes apply straight away.</p>
-            <label class="row check"><input type="checkbox" data-feat="featAI" /> AI assistant (Ask button, sidebar, “Ask AI” in right-click)</label>
-            <label class="row check"><input type="checkbox" data-feat="featAgent" /> Agent mode (AI can click and type on pages)</label>
-            <label class="row check"><input type="checkbox" data-feat="featSuggest" /> Search suggestions while typing in the address bar</label>
-            <label class="row check"><input type="checkbox" data-feat="memoriesEnabled" /> Browser memories</label>
-            <label class="row check"><input type="checkbox" data-feat="featInspect" /> “Inspect” in the right-click menu</label>
-            <label class="row check"><input type="checkbox" data-feat="animations" /> Animations</label>
-            <label class="row check"><input type="checkbox" data-feat="sparkles" /> Sparkles</label>
-          </section>
-          <section id="adm-stats" class="asec hidden">
-            <label class="row check"><input type="checkbox" id="adm-stats-on" /> Count how I use Fuzzy Atlas</label>
-            <p class="hint">Off by default. Counts are kept only on this computer and are never sent anywhere.</p>
-            <div id="adm-stats-body"></div>
-            <button class="small danger" id="adm-stats-reset">Reset stats</button>
-          </section>
-          <section id="adm-online" class="asec hidden">
-            <div id="adm-on-off" class="hint">The online dashboard isn't connected to Firebase yet. It will work after the next update.</div>
-            <form id="adm-on-login" class="hidden">
-              <p class="hint">Sign in with the email and password you added in Firebase Authentication.</p>
-              <div class="row"><input id="adm-on-email" type="email" placeholder="Email" autocomplete="username" /><input id="adm-on-pass" type="password" placeholder="Password" autocomplete="current-password" /><button class="primary" id="adm-on-go">Sign in</button></div>
-              <p id="adm-on-err" class="adm-err"></p>
-            </form>
-            <div id="adm-on-dash" class="hidden">
-              <div class="row"><span class="hint" id="adm-on-who"></span><button class="small" id="adm-on-refresh">Refresh</button><button class="small" id="adm-on-out">Sign out</button></div>
-              <div id="adm-on-body"></div>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="shot" class="hidden">
-    <div class="shot-bar">
-      <b>📸 Screenshot</b>
-      <span class="hint" id="shot-hint">Drag to pick an area, or keep the whole picture.</span>
-      <div class="shot-acts">
-        <button class="small" id="shot-visible">Visible part</button>
-        <button class="small" id="shot-full">Whole page</button>
-        <button class="small primary" id="shot-copy">Copy</button>
-        <button class="small primary" id="shot-save">Save…</button>
-        <button class="small" id="shot-close">Close</button>
-      </div>
-    </div>
-    <div id="shot-stage"><div id="shot-wrap"><img id="shot-img" alt="" /><div id="shot-sel" class="hidden"></div></div></div>
-  </div>
-
-  <div id="auth" class="hidden">
-    <div class="auth-card">
-      <span class="logo-big"></span>
-      <h1 id="auth-title">Welcome to Fuzzy Atlas</h1>
-      <p class="ob-sub" id="auth-sub">Create your account to get started.</p>
-      <div class="auth-tabs"><button type="button" class="auth-tab on" data-mode="up">Create account</button><button type="button" class="auth-tab" data-mode="in">Sign in</button></div>
-      <form id="auth-form">
-        <label class="auth-field" id="auth-name-row"><span>Name</span><input id="auth-name" autocomplete="name" placeholder="Your name" /></label>
-        <label class="auth-field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com" /></label>
-        <label class="auth-field" id="auth-pass-row"><span>Password</span><input id="auth-pass" type="password" autocomplete="new-password" placeholder="At least 6 characters" /></label>
-        <p id="auth-err" class="adm-err"></p>
-        <button class="primary auth-go" id="auth-go">Create account</button>
-      </form>
-      <button type="button" class="linkish" id="auth-forgot">Forgot your password?</button>
-      <p class="auth-fine">Your email is only used to sign you in. Your password goes straight to Google's sign-in servers and is never saved on this computer.</p>
-    </div>
-  </div>
-
-  <div id="onboard" class="hidden">
-    <div class="ob-card">
-      <div class="ob-step" data-step="1">
-        <span class="logo-big"></span>
-        <h1>Welcome to Fuzzy Atlas</h1>
-        <p class="ob-sub">Let's set up your browser. It takes a minute.</p>
-        <label class="ob-field">What should we call you?<input id="ob-name" placeholder="Your name" /></label>
-        <div class="ob-field">Pick your emoji<div id="ob-emojis" class="ob-emojis"></div></div>
-        <label class="ob-consent"><input type="checkbox" id="ob-share" /> <span><b>Count me as a Fuzzy Atlas user</b> (optional). Sends only a random ID, the app version, Mac or Windows, and when you last opened the app. No name, email or IP address. You can turn it off any time in Settings, and that deletes your entry.</span></label>
-        <button class="primary ob-next" id="ob-1">Create my profile</button>
-      </div>
-      <div class="ob-step hidden" data-step="2">
-        <div class="g-logo">G</div>
-        <h1>Connect your Google account</h1>
-        <p class="ob-sub">Sign in once and you'll stay signed in to Gmail, YouTube, Drive and everything Google in Fuzzy Atlas.</p>
-        <button class="g-btn" id="ob-google"><span class="g-mini">G</span> Continue with Google</button>
-        <p class="ob-sub" id="ob-gstatus"></p>
-        <button class="small ob-skip" id="ob-2">Skip for now</button>
-      </div>
-      <div class="ob-step hidden" data-step="3">
-        <h1>Pick your look</h1>
-        <div id="ob-presets" class="presets"></div>
-        <button class="primary ob-next" id="ob-3">Next</button>
-      </div>
-      <div class="ob-step hidden" data-step="4">
-        <h1>Turn on the AI</h1>
-        <p class="ob-sub">Get a free key: go to <a href="#" data-ext="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, click <b>Create API key</b>, copy it and paste it here.</p>
-        <label class="ob-field">Gemini API key<input id="ob-key" type="password" placeholder="AIza..." /></label>
-        <button class="primary ob-next" id="ob-4">Finish</button>
-        <button class="small ob-skip" id="ob-4skip">I'll do this later</button>
-      </div>
-      <div class="ob-dots"><i></i><i></i><i></i><i></i></div>
-    </div>
-  </div>
-
-  <style id="custom-css"></style>
-  <script src="fonts.js"></script>
-  <script src="palette.js"></script>
-  <script src="markdown.js"></script>
-  <script src="app.js"></script>
+  <script src="ui.js"></script>
 </body>
 </html>

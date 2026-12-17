@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Downloads</title>
+<link rel="stylesheet" href="atlas://shared/base.css">
+<link rel="stylesheet" href="atlas://shared/list.css">
+<style>
+  .dl { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; }
+  .dl + .dl { border-top: 1px solid var(--line); }
+  .dl .ic { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--hover); color: var(--fg-dim); flex: none; }
+  .dl .meta { flex: 1; min-width: 0; }
+  .dl .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl .name a { color: var(--fg); }
+  .dl .name.gone { text-decoration: line-through; color: var(--fg-faint); }
+  .dl .info { color: var(--fg-faint); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl .bar { height: 5px; border-radius: 3px; background: var(--hover); margin-top: 6px; overflow: hidden; }
+  .dl .bar i { display: block; height: 100%; background: var(--accent); }
+  .dl .acts { display: flex; gap: 6px; }
+</style>
+<script src="atlas://shared/icons.js"></script>
+</head>
+<body>
+<div class="frame">
+  <nav class="side" id="nav"></nav>
+  <main class="main">
+    <div class="titlebar"><h1>Downloads</h1><div class="actions"><button class="btn" id="folder"></button><button class="btn" id="clear"></button></div></div>
+    <div class="search"><span id="search-ic"></span><input class="field" id="q" type="search" placeholder="Search downloads"></div>
+    <div id="list"></div>
+  </main>
+</div>
+<script src="atlas://shared/nav.js"></script>
+<script src="downloads.js"></script>
+</body>
+</html>

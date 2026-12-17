@@ -1,0 +1,111 @@
+{
+  "manifest_version": "0.3",
+  "name": "fuzzy-atlas",
+  "display_name": "Fuzzy Atlas",
+  "version": "1.0.0",
+  "description": "Lets Claude use your Fuzzy Atlas browser: open pages, read them, click, type and take screenshots.",
+  "long_description": "Connects Claude to the Fuzzy Atlas web browser on this computer. Claude can list your tabs, open websites, read pages, click buttons and links, type into forms, scroll, take screenshots and search your history and bookmarks. You see a glow around the page while Claude works and can press Stop at any time. Claude never types passwords or card details, and can't see private windows. Everything stays on this computer: the extension talks to Fuzzy Atlas over a private local connection.",
+  "author": {
+    "name": "Fuzzy Atlas",
+    "url": "https://github.com/skibidireager-debug/fuzzy-atlas"
+  },
+  "homepage": "https://github.com/skibidireager-debug/fuzzy-atlas",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/skibidireager-debug/fuzzy-atlas"
+  },
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "list_tabs",
+      "description": "List the open tabs in Fuzzy Atlas (id, title, address, which one is active)."
+    },
+    {
+      "name": "open_url",
+      "description": "Open a web address, or search the web for some words, in Fuzzy Atlas. Opens a new tab unless new_tab is false."
+    },
+    {
+      "name": "read_page",
+      "description": "Read a tab: its title, address, buttons/links/fields (with refs for click, type, select_option) and its text. Long text comes in parts; use offset for the next part."
+    },
+    {
+      "name": "find",
+      "description": "Find buttons, links, fields and lines of text on the page that match some words. Returns refs."
+    },
+    {
+      "name": "click",
+      "description": "Click something on the page with a real mouse click: give a ref from read_page/find (best), or the visible text, or x/y from a screenshot."
+    },
+    {
+      "name": "type",
+      "description": "Type text into a field (by ref). Replaces what is there unless clear is false. submit=true presses Enter after. Refuses password and payment fields."
+    },
+    {
+      "name": "press_key",
+      "description": "Press a key or shortcut in the page, e.g. \"Enter\", \"Escape\", \"Tab\", \"ArrowDown\", \"PageDown\", \"Shift+Tab\", \"Ctrl+A\"."
+    },
+    {
+      "name": "select_option",
+      "description": "Choose an option in a drop-down list (<select>) by its text or value."
+    },
+    {
+      "name": "scroll",
+      "description": "Scroll the page: direction up/down (amount in screens), top/bottom, or to an element ref."
+    },
+    {
+      "name": "screenshot",
+      "description": "See what the page looks like right now (the visible part)."
+    },
+    {
+      "name": "navigate",
+      "description": "Go back, go forward or reload in a tab."
+    },
+    {
+      "name": "wait",
+      "description": "Wait a few seconds, or until some text appears on the page."
+    },
+    {
+      "name": "switch_tab",
+      "description": "Bring a tab to the front."
+    },
+    {
+      "name": "close_tab",
+      "description": "Close a tab."
+    },
+    {
+      "name": "search_history",
+      "description": "Search the pages the user visited in Fuzzy Atlas (newest first), e.g. \"that hotel I looked at yesterday\"."
+    },
+    {
+      "name": "search_bookmarks",
+      "description": "Search the user's bookmarks."
+    }
+  ],
+  "keywords": [
+    "browser",
+    "web",
+    "fuzzy atlas",
+    "automation"
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

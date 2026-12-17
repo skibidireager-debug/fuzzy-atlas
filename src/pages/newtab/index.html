@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Tab</title>
+<link rel="stylesheet" href="newtab.css">
+<script src="atlas://shared/icons.js"></script>
+</head>
+<body>
+  <header id="corner">
+    <button id="apps-btn" class="glass-btn" title="Google apps"></button>
+    <button id="account" class="glass-btn"></button>
+  </header>
+  <div id="apps" hidden></div>
+
+  <main id="center">
+    <div id="clock" hidden><div id="time"></div><div id="greeting"></div></div>
+    <form id="search" autocomplete="off">
+      <span id="search-icon"></span>
+      <input id="q" type="text" spellcheck="false" autocomplete="off" aria-label="Search or type a web address">
+      <button type="button" id="claude-chip" title="Ask Claude to do it in your browser" hidden></button>
+      <div id="sugg" hidden></div>
+    </form>
+    <section id="tiles"></section>
+    <section id="welcome" hidden></section>
+  </main>
+
+  <footer id="foot">
+    <div id="credit"></div>
+    <button id="customize" class="glass-btn wide"></button>
+  </footer>
+
+  <aside id="drawer" hidden>
+    <div class="drawer-head"><h2>Customize</h2><button id="drawer-close" class="round"></button></div>
+    <div class="drawer-body">
+      <h3>Wallpaper</h3>
+      <div class="wall-actions">
+        <button id="wall-upload" class="pill"></button>
+        <button id="wall-url" class="pill"></button>
+        <button id="wall-daily" class="pill"></button>
+      </div>
+      <form id="url-form" hidden><input id="url-input" class="input" placeholder="Paste a link to a picture or video"><button class="pill primary">Use it</button></form>
+      <p id="wall-msg" class="msg"></p>
+      <div id="walls" class="walls"></div>
+      <h4>Yours</h4>
+      <div id="custom-walls" class="walls"></div>
+      <h4>Colors</h4>
+      <div id="color-walls" class="walls small"></div>
+      <div class="slider"><label>Blur <span id="blur-val"></span></label><input id="blur" type="range" min="0" max="40" step="1"></div>
+      <div class="slider"><label>Darken <span id="dim-val"></span></label><input id="dim" type="range" min="0" max="80" step="1"></div>
+      <label class="check"><input id="rotate" type="checkbox"> A different built-in wallpaper every day</label>
+
+      <h3>Look</h3>
+      <div class="seg" id="theme-seg"><button data-v="system">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+      <div class="seg" id="look-seg"><button data-v="glass">Glass (wallpaper everywhere)</button><button data-v="classic">Classic</button></div>
+      <div class="accents" id="accents"></div>
+
+      <h3>On this page</h3>
+      <label class="check"><input type="checkbox" data-nt="clock"> Clock and greeting</label>
+      <label class="check"><input type="checkbox" data-nt="shortcuts"> Shortcuts</label>
+      <label class="check"><input type="checkbox" data-nt="apps"> Google apps button</label>
+      <p class="msg"><a href="atlas://settings/#appearance" id="more-settings">More settings</a></p>
+    </div>
+  </aside>
+
+  <script src="newtab.js"></script>
+</body>
+</html>

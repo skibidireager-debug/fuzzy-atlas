@@ -23,7 +23,8 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+          # only a published release counts (a draft test build doesn't stop the real one)
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
 
   mac:
     # GitHub's Mac machines weren't available for this account, so the Mac app is packaged on Linux.
@@ -86,4 +87,11 @@ jobs:
           TAG: v${{ needs.check.outputs.version }}
         run: |
           ls -la files
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fuzzy Atlas ${TAG#v}" --notes "Fuzzy Atlas ${TAG#v}. Use the Update button in the app, or download the file for your computer below."
+          # remove earlier draft test builds of this version (drafts only, never a published release)
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fuzzy Atlas ${TAG#v}" --notes "Fuzzy Atlas ${TAG#v}. Use the Update button in the app, or download the file for your computer below."
+          else
+            # a test build from another branch: a draft only the repo owner sees; the app's Update button ignores drafts
+            gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Fuzzy Atlas ${TAG#v} (test build from $GITHUB_REF_NAME)" --notes "Test build of Fuzzy Atlas ${TAG#v} from the $GITHUB_REF_NAME branch. Not published: the Update button in the app doesn't see it."
+          fi

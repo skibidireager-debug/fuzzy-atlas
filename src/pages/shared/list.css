@@ -1,0 +1,14 @@
+.titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.titlebar .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.search { margin-bottom: 18px; }
+.day { margin: 22px 0 8px; font-size: 13px; font-weight: 650; color: var(--fg-dim); padding-left: 4px; }
+.group { padding: 6px 0; }
+.list-row { display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px; height: 46px; border-radius: 0; }
+.list-row + .list-row { border-top: 1px solid var(--line); }
+.list-row:hover { background: var(--hover); }
+.list-row time { width: 64px; flex: none; color: var(--fg-faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.list-row .title { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 550; }
+.list-row .title:hover { text-decoration: underline; }
+.list-row .where { flex: 1 1 0; min-width: 0; color: var(--fg-faint); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-row .icon-btn { width: 28px; height: 28px; }
+.fav-letter { width: 18px; height: 18px; border-radius: 4px; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; flex: none; }
