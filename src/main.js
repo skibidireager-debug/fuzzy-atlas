@@ -1,5 +1,5 @@
 // Fuzzy Atlas: main process. Owns the window, the tabs (web pages) and the AI calls.
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, nativeImage, dialog, session: electronSession } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, nativeTheme, nativeImage, dialog, screen, session: electronSession } = require('electron');
 const fs = require('fs');
 const { pathToFileURL, fileURLToPath } = require('url');
 const path = require('path');
@@ -42,6 +42,7 @@ let split = null;             // { left, right }: two tabs shown side by side
 const panels = new Map();     // side panel id -> { view, url } (WhatsApp, Discord, YouTube Music...)
 let panelOpen = null;         // which web side panel is showing
 let panelBounds = { x: 0, y: 0, width: 0, height: 0 };
+const popped = new Set();     // tabs dragged out of the tab strip into their own window
 const PANEL_URLS = {
   whatsapp: 'https://web.whatsapp.com', discord: 'https://discord.com/app', telegram: 'https://web.telegram.org/a/',
   messenger: 'https://www.messenger.com', ytmusic: 'https://music.youtube.com', soundcloud: 'https://soundcloud.com',
@@ -70,7 +71,7 @@ let saveTimer = null;
 function pushTabs() {
   send('tabs', { tabs: [...tabs.values()].map(tabInfo), activeId, split: splitShown() ? split : null });
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => session.save([...tabs.values()].map((t) => t.url).filter((u) => /^https?:/.test(u))), 1000);
+  saveTimer = setTimeout(() => session.save([...tabs.values(), ...popped].map((t) => t.url).filter((u) => /^https?:/.test(u))), 1000);
 }
 
 // Is split view on, and is one of its two tabs the one in front?
@@ -110,12 +111,12 @@ function ensureView(t) {
   t.view = view;
   win.contentView.addChildView(view);
   const wc = view.webContents;
-  const update = () => { t.url = wc.getURL() || t.url; t.title = wc.getTitle(); pushTabs(); };
+  const update = () => { t.url = wc.getURL() || t.url; t.title = wc.getTitle(); if (t.popped) twState(t); else pushTabs(); };
   wc.on('did-navigate', update);
   wc.on('did-navigate-in-page', update);
   wc.on('page-title-updated', update);
-  wc.on('page-favicon-updated', (_e, icons) => { t.favicon = icons[0]; pushTabs(); });
-  wc.on('did-start-loading', () => { t.loading = true; pushTabs(); });
+  wc.on('page-favicon-updated', (_e, icons) => { t.favicon = icons[0]; update(); });
+  wc.on('did-start-loading', () => { t.loading = true; if (t.popped) twState(t); else pushTabs(); });
   wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { adblock.reset(wc.id); t.media = false; } });
   wc.on('media-started-playing', () => { t.media = true; pushTabs(); });
   wc.on('media-paused', () => { t.media = false; pushTabs(); });
@@ -123,12 +124,14 @@ function ensureView(t) {
   wc.on('focus', () => { if (splitShown() && (t.id === split.left || t.id === split.right) && activeId !== t.id) { touch(tabs.get(activeId)); activeId = t.id; touch(t); pushTabs(); } });
   wc.on('did-stop-loading', () => { t.loading = false; update(); onPageLoaded(t); });
   wc.on('enter-html-full-screen', () => {
+    if (t.popped) { t.popped.setFullScreen(true); t.popped.__htmlFull = true; twLayout(t); return; }
     htmlFullscreen = true;
     wasFullBeforeHtml = win.isFullScreen();
     if (!wasFullBeforeHtml) win.setFullScreen(true);
     sendFullscreenState();
   });
   wc.on('leave-html-full-screen', () => {
+    if (t.popped) { if (t.popped.__htmlFull) t.popped.setFullScreen(false); t.popped.__htmlFull = false; twLayout(t); return; }
     htmlFullscreen = false;
     if (!wasFullBeforeHtml && win.isFullScreen()) win.setFullScreen(false);
     sendFullscreenState();
@@ -137,10 +140,10 @@ function ensureView(t) {
     if (!isMain || code === -3) return;
     wc.executeJavaScript(`document.body.innerHTML = '<div style="font-family:system-ui;padding:60px;color:#555"><h2>This page could not be opened</h2><p>${String(desc).replace(/'/g, '')}</p><p>${String(url).replace(/'/g, '').slice(0, 200)}</p></div>'`).catch(() => {});
   });
-  wc.setWindowOpenHandler(({ url }) => { createTab(url); return { action: 'deny' }; });
+  wc.setWindowOpenHandler(({ url }) => { if (win) { createTab(url); win.focus(); } else wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
   wc.on('context-menu', (_e, p) => pageContextMenu(t, p));
   wc.on('render-process-gone', (_e, d) => admin.errors.add('page', `A page stopped working (${d.reason})`, t.url));
-  wc.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
+  wc.on('before-input-event', (e, input) => { if (t.popped ? twShortcut(t, input) : handleShortcut(input)) e.preventDefault(); });
   return view;
 }
 
@@ -224,6 +227,125 @@ function slideIn(t) {
     t.view.setBounds({ x: b.x, y: b.y + dy, width: b.width, height: b.height - dy });
   }, i * 16));
 }
+// Drag a tab to a new place in the tab strip. It joins a group if you drop it inside one.
+function moveTab(id, beforeId) {
+  const t = tabs.get(id);
+  if (!t || id === beforeId) return;
+  const list = [...tabs.values()].filter((x) => x.id !== id);
+  let i = beforeId == null ? list.length : list.findIndex((x) => x.id === beforeId);
+  if (i < 0) i = list.length;
+  list.splice(i, 0, t);
+  const prev = list[i - 1], next = list[i + 1];
+  if (prev?.group && next?.group && prev.group.name === next.group.name) t.group = prev.group;
+  else if (t.group && prev?.group?.name !== t.group.name && next?.group?.name !== t.group.name) t.group = null;
+  tabs.clear();
+  for (const x of list) tabs.set(x.id, x);
+  pushTabs();
+}
+
+// ---------- a tab in its own window (drag it out of the tab strip, e.g. onto another screen) ----------
+const TW_BAR = 46;
+function twLayout(t) {
+  const w = t.popped;
+  if (!w || w.isDestroyed() || !t.view) return;
+  const [width, height] = w.getContentSize();
+  const top = w.__htmlFull ? 0 : TW_BAR;
+  t.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+}
+function twState(t) {
+  const w = t.popped;
+  if (!w || w.isDestroyed()) return;
+  const wc = t.view?.webContents;
+  w.setTitle(t.title || t.url);
+  w.webContents.send('tw:state', { url: t.url, title: t.title, loading: !!t.loading, favicon: t.favicon,
+    canGoBack: !!wc?.navigationHistory.canGoBack(), canGoForward: !!wc?.navigationHistory.canGoForward() });
+}
+function twShortcut(t, input) {
+  if (input.type !== 'keyDown') return false;
+  const wc = t.view?.webContents, w = t.popped;
+  if (input.key === 'Escape' && w?.isFullScreen()) { if (w.__htmlFull) wc?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()', true).catch(() => {}); else w.setFullScreen(false); return true; }
+  const mod = process.platform === 'darwin' ? input.meta : input.control;
+  if (!mod) return false;
+  const k = input.key.toLowerCase();
+  if (k === 'w') { w?.close(); return true; }
+  if (k === 'r') { wc?.reload(); return true; }
+  if (k === 'l') { w?.webContents.focus(); w?.webContents.send('tw:focus-address'); return true; }
+  if (k === '[') { wc?.navigationHistory.goBack(); return true; }
+  if (k === ']') { wc?.navigationHistory.goForward(); return true; }
+  if (k === 't') { if (win) { createTab(); win.focus(); send('focus-address'); } return true; }
+  return false;
+}
+// Take a tab out of the tab strip without closing its page (so videos, forms and logins carry on).
+function takeOut(id) {
+  const t = tabs.get(id);
+  if (!t) return null;
+  const ids = [...tabs.keys()], idx = ids.indexOf(id);
+  if (t.view && win) win.contentView.removeChildView(t.view);
+  tabs.delete(id);
+  if (split && (split.left === id || split.right === id)) split = null;
+  if (!tabs.size) createTab();
+  else if (activeId === id) { activeId = [...tabs.keys()][Math.max(0, idx - 1)]; wake(tabs.get(activeId)); }
+  pushTabs(); layout();
+  return t;
+}
+function popOutTab(id, at) {
+  const t = tabs.get(id);
+  if (!t || !win) return false;
+  if (t.url === NEWTAB) { send('toast', 'Open a website in this tab first, then drag it out.'); return false; }
+  wake(t);
+  ensureView(t);
+  takeOut(id);
+  const c = win.getContentBounds();
+  const width = Math.max(700, Math.round(c.width * 0.75)), height = Math.max(480, Math.round(c.height * 0.8));
+  const opts = {
+    width, height, minWidth: 420, minHeight: 300, title: t.title || 'Fuzzy Atlas', show: false,
+    icon: path.join(__dirname, 'ui', 'logo.png'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
+  };
+  // open it where you let go of the tab (that can be another screen)
+  if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+    const d = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
+    opts.x = Math.round(Math.min(Math.max(d.x, at.x - 160), d.x + d.width - width));
+    opts.y = Math.round(Math.min(Math.max(d.y, at.y - 20), d.y + d.height - height));
+    opts.width = Math.min(width, d.width); opts.height = Math.min(height, d.height);
+  }
+  const w = new BrowserWindow(opts);
+  if (process.platform !== 'darwin') w.setMenuBarVisibility(false);
+  t.popped = w;
+  popped.add(t);
+  w.contentView.addChildView(t.view);
+  t.view.setVisible(true);
+  w.webContents.loadFile(path.join(__dirname, 'ui', 'tabwindow.html'));
+  w.webContents.on('before-input-event', (e, input) => { if (twShortcut(t, input)) e.preventDefault(); });
+  w.webContents.once('did-finish-load', () => { twState(t); w.show(); twLayout(t); });
+  w.on('resize', () => twLayout(t));
+  w.on('enter-full-screen', () => twLayout(t));
+  w.on('leave-full-screen', () => { w.__htmlFull = false; twLayout(t); });
+  // closing the window closes the page (unless it was put back)
+  w.on('closed', () => {
+    popped.delete(t);
+    if (t.popped === w) { t.popped = null; if (t.view) { try { t.view.webContents.close(); } catch {} t.view = null; } pushTabs(); }
+  });
+  twLayout(t);
+  pushTabs();
+  return true;
+}
+function putBack(t) {
+  const w = t?.popped;
+  if (!w || !t.view) return;
+  if (!win) createWindow();
+  w.contentView.removeChildView(t.view);
+  t.popped = null;
+  popped.delete(t);
+  tabs.set(t.id, t);
+  win.contentView.addChildView(t.view);
+  activate(t.id);
+  w.close();
+  win.focus();
+}
+const twTab = (sender) => [...popped].find((t) => t.popped && !t.popped.isDestroyed() && t.popped.webContents === sender);
+
 const active = () => tabs.get(activeId);
 const activeWC = () => { const t = active(); return t?.view && t.url !== NEWTAB ? t.view.webContents : null; };
 
@@ -298,7 +420,7 @@ function pageContextMenu(t, p) {
   items.push({ label: 'Take a screenshot', click: () => send('screenshot-start') });
   if (st.featAI !== false) items.push({ label: 'Summarize this page', click: () => send('summarize') });
   if (st.featInspect !== false) items.push({ type: 'separator' }, { label: 'Inspect', click: () => t.view.webContents.inspectElement(p.x, p.y) });
-  Menu.buildFromTemplate(items).popup({ window: win });
+  Menu.buildFromTemplate(items).popup({ window: t.popped || win });
 }
 
 
@@ -410,6 +532,7 @@ function tabMenu(id) {
   if (web && id !== activeId && active()?.url !== NEWTAB) items.push({ label: 'Open next to this tab (split view)', click: () => openSplit(id) });
   if (splitShown() && (id === split.left || id === split.right)) items.push({ label: 'Close split view', click: () => doCommand('split-close') });
   if (web) items.push({ label: 'Duplicate', click: () => createTab(t.url) });
+  if (web) items.push({ label: 'Move to new window', click: () => { const b = win.getBounds(); popOutTab(id, { x: b.x + 80, y: b.y + 80 }); } });
   if (t.view && id !== activeId) items.push({ label: 'Put to sleep', click: () => { if (sleepTab(t)) pushTabs(); } });
   if (t.group) items.push({ label: `Remove from “${t.group.name}”`, click: () => { t.group = null; pushTabs(); } });
   items.push({ type: 'separator' }, { label: 'Sort tabs with AI', click: () => organizeTabs() });
@@ -677,6 +800,19 @@ function registerIpc() {
   ipcMain.on('tab:new', (_e, url) => createTab(url || NEWTAB));
   ipcMain.on('tab:close', (_e, id) => closeTab(id));
   ipcMain.on('tab:activate', (_e, id) => activate(id));
+  ipcMain.on('tab:move', (_e, id, beforeId) => moveTab(id, beforeId));
+  ipcMain.on('tab:popout', (_e, id, at) => popOutTab(id, at));
+  ipcMain.on('tw:cmd', (e, cmd, arg) => {
+    const t = twTab(e.sender);
+    if (!t) return;
+    const wc = t.view?.webContents;
+    if (cmd === 'back') wc?.navigationHistory.goBack();
+    else if (cmd === 'forward') wc?.navigationHistory.goForward();
+    else if (cmd === 'reload') wc?.reload();
+    else if (cmd === 'stop') wc?.stop();
+    else if (cmd === 'go' && typeof arg === 'string' && arg.trim()) { const u = toUrl(arg); if (u !== NEWTAB) { t.url = u; wc?.loadURL(u).catch(() => {}); } }
+    else if (cmd === 'put-back') putBack(t);
+  });
   ipcMain.on('navigate', (_e, input) => navigate(activeId, input));
   ipcMain.on('command', (_e, cmd) => doCommand(cmd));
   ipcMain.on('chat', (_e, req) => handleChat(req));
@@ -1040,7 +1176,7 @@ app.whenReady().then(() => {
   registerIpc();
   applyTheme();
   createWindow();
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+  app.on('activate', () => { if (!win) createWindow(); });
 });
 app.on('before-quit', () => admin.stats.flush());
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

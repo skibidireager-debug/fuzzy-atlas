@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Fuzzy Atlas</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="tabwindow.css" />
+</head>
+<body class="tw">
+  <div class="tw-bar">
+    <button class="tw-btn" id="tw-back" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="tw-btn" id="tw-forward" title="Forward"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    <button class="tw-btn" id="tw-reload" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    <form id="tw-form" class="tw-addr">
+      <span id="tw-icon" class="tw-icon"><span class="logo-dot small"></span></span>
+      <input id="tw-url" spellcheck="false" autocomplete="off" placeholder="Search or type a web address" />
+    </form>
+    <button class="tw-back-main" id="tw-putback" title="Put this tab back in the main window"><svg viewBox="0 0 24 24"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Put back</button>
+  </div>
+  <script src="fonts.js"></script>
+  <script src="tabwindow.js"></script>
+</body>
+</html>

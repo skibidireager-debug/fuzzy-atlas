@@ -835,3 +835,20 @@ label.col textarea { width: 100%; }
 .wm-any input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 .wm-any input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #wm-note:empty { display: none; }
+
+/* dragging tabs */
+#tabs { position: relative; }
+.tab { touch-action: none; }
+.tab.dragging { position: relative; z-index: 5; background: var(--bg); color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.22), 0 0 0 1.5px color-mix(in srgb, var(--brand1) 55%, transparent); cursor: grabbing; transition: opacity .15s, box-shadow .15s; }
+.tab.dragging.tearing { opacity: .7; box-shadow: 0 16px 40px rgba(0,0,0,.3), 0 0 0 2px var(--brand1); }
+body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; user-select: none; }
+.tab-drop { position: absolute; top: 4px; bottom: 4px; width: 3px; border-radius: 3px; background: linear-gradient(var(--brand1), var(--brand2)); box-shadow: 0 0 8px color-mix(in srgb, var(--brand1) 60%, transparent); pointer-events: none; z-index: 6; }
+.tab-drop.hidden { display: none; }
+.tab-tear-hint { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 99px; pointer-events: none; color: #fff; font: 600 .85rem var(--sys);
+  background: linear-gradient(135deg, var(--brand1), var(--brand2)); box-shadow: 0 6px 20px rgba(0,0,0,.25); animation: tearIn .15s ease both; }
+.tab-tear-hint svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes tearIn { from { opacity: 0; transform: scale(.9); } }
+
+.tab-tear-hint b { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+body.tab-tearing #content { background-size: cover; background-position: top left; }
+body.tab-tearing #content::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--brand1) 10%, rgba(0,0,0,.25)); pointer-events: none; z-index: 30; }

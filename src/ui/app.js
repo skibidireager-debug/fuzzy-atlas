@@ -91,9 +91,78 @@ const activeTab = () => state.tabs.find((t) => t.id === state.activeId);
 const seenTabs = new Set();
 let lastActive = null;
 const collapsed = new Set(); // names of tab groups folded shut
+// ---------- drag tabs: to a new place, or out of the window to open them in their own window ----------
+let tabDrag = null, tabDragRender = false, tabNoClick = false;
+function tabDragStart(e, t, el) {
+  if (e.button !== 0 || e.target.closest('.tab-close')) return;
+  tabDrag = { id: t.id, el, x0: e.clientX, y0: e.clientY, started: false, beforeId: undefined, tear: false };
+  try { el.setPointerCapture(e.pointerId); } catch {}
+}
+function tabDragMove(e) {
+  const d = tabDrag;
+  if (!d) return;
+  const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+  if (!d.started) {
+    if (Math.hypot(dx, dy) < 6) return;
+    d.started = true;
+    d.el.classList.add('dragging');
+    document.body.classList.add('tab-dragging');
+  }
+  const box = $('tabs'), strip = box.getBoundingClientRect();
+  // pulled well below the tab strip, or out of the window: it will open in its own window
+  d.tear = e.clientY > strip.bottom + 50 || e.clientY < -8 || e.clientX < -8 || e.clientX > innerWidth + 8 || e.clientY > innerHeight + 8;
+  d.el.classList.toggle('tearing', d.tear);
+  if (d.tear && !d.overlay) {
+    // web pages sit on top of the browser's own drawing, so swap the page for a still picture while you pull the tab out
+    d.overlay = true;
+    M.overlay(true);
+    M.pageSnapshot().then((shot) => { if (tabDrag === d && shot) $('content').style.backgroundImage = `url(${shot})`; }).catch(() => {});
+    document.body.classList.add('tab-tearing');
+    $('tab-tear-name').textContent = state.tabs.find((x) => x.id === d.id)?.title || 'this tab';
+  }
+  d.el.style.transform = `translate(${dx}px, ${d.tear ? Math.max(0, dy) : Math.max(-6, Math.min(6, dy))}px)`;
+  const hint = $('tab-tear-hint');
+  hint.classList.toggle('hidden', !d.tear);
+  if (d.tear) { hint.style.left = Math.min(innerWidth - 380, e.clientX + 14) + 'px'; hint.style.top = Math.min(innerHeight - 40, e.clientY + 14) + 'px'; }
+  // where it would land
+  const others = [...box.querySelectorAll('.tab')].filter((x) => x !== d.el);
+  const before = others.find((x) => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+  d.beforeId = before ? Number(before.dataset.id) : null;
+  const mark = $('tab-drop');
+  if (d.tear || !others.length) { mark.classList.add('hidden'); return; }
+  const ref = before ? before.getBoundingClientRect() : others[others.length - 1].getBoundingClientRect();
+  const x = before ? ref.left - 3 : ref.right + 1;
+  mark.style.left = (x - strip.left + box.scrollLeft) + 'px';
+  mark.classList.remove('hidden');
+}
+function tabDragEnd(e, cancelled) {
+  const d = tabDrag;
+  tabDrag = null;
+  if (!d) return;
+  $('tab-drop').classList.add('hidden');
+  $('tab-tear-hint').classList.add('hidden');
+  if (d.overlay) { $('content').style.backgroundImage = ''; document.body.classList.remove('tab-tearing'); M.overlay(false); }
+  document.body.classList.remove('tab-dragging');
+  if (d.started) {
+    tabNoClick = true; setTimeout(() => (tabNoClick = false), 0);
+    d.el.classList.remove('dragging', 'tearing');
+    d.el.style.transform = '';
+    if (!cancelled) {
+      if (d.tear) M.popOutTab(d.id, { x: e.screenX, y: e.screenY });
+      else if (d.beforeId !== undefined) {
+        const ids = state.tabs.map((x) => x.id), from = ids.indexOf(d.id);
+        const next = ids[from + 1] ?? null;
+        if (d.beforeId !== d.id && d.beforeId !== next) M.moveTab(d.id, d.beforeId);
+      }
+    }
+  }
+  if (tabDragRender) { tabDragRender = false; renderTabs(); }
+}
+
 function renderTabs() {
+  if (tabDrag?.started) { tabDragRender = true; return; } // don't redraw the strip under your mouse
   const box = $('tabs');
-  box.innerHTML = '';
+  box.innerHTML = '<i id="tab-drop" class="tab-drop hidden"></i>';
   let prevGroup = null;
   for (const t of state.tabs) {
     const g = t.group;
@@ -120,8 +189,14 @@ function renderTabs() {
       : '<span class="logo-dot small"></span>';
     const extra = (t.media ? '<span class="tab-sound" title="Playing sound">🔊</span>' : '') + (inSplit ? '<span class="tab-split" title="In split view">◫</span>' : '');
     el.innerHTML = `${icon}<span class="tab-title">${escapeHtml(t.title)}</span>${extra}<button class="tab-close" title="Close tab">×</button>`;
+    el.dataset.id = t.id;
     el.onmousedown = (e) => { if (e.button === 1) { e.preventDefault(); M.closeTab(t.id); } };
-    el.onclick = (e) => { if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else M.activateTab(t.id); };
+    el.onclick = (e) => { if (tabNoClick) return; if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else M.activateTab(t.id); };
+    el.onpointerdown = (e) => tabDragStart(e, t, el);
+    el.onpointermove = tabDragMove;
+    el.onpointerup = (e) => tabDragEnd(e, false);
+    el.onpointercancel = (e) => tabDragEnd(e, true);
+    el.title = el.title || 'Drag to move it, or drag it down out of the bar to open it in its own window';
     box.appendChild(el);
   }
   lastActive = state.activeId;

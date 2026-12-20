@@ -1,0 +1,20 @@
+/* a tab in its own window: just a slim toolbar; the page sits under it */
+html, body.tw { margin: 0; height: 100%; overflow: hidden; background: var(--chrome); }
+.tw-bar { height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand1) 6%, var(--chrome)), var(--chrome)); -webkit-app-region: drag; }
+.tw-bar > * { -webkit-app-region: no-drag; }
+.tw-btn { width: 32px; height: 32px; border: 0; border-radius: 9px; background: none; color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.tw-btn svg, .tw-back-main svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tw-btn:hover:not(:disabled) { background: var(--hover); }
+.tw-btn:disabled { opacity: .35; cursor: default; }
+.tw-btn.loading svg { animation: twSpin 0.9s linear infinite; }
+@keyframes twSpin { to { transform: rotate(360deg); } }
+.tw-addr { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 12px; margin: 0 4px; border-radius: 99px; background: var(--bg); border: 1px solid var(--border); transition: border-color .15s, box-shadow .15s; }
+.tw-addr:focus-within { border-color: var(--brand1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand1) 18%, transparent); }
+.tw-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.tw-icon img { width: 16px; height: 16px; border-radius: 3px; }
+#tw-url { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: .95rem; }
+.tw-back-main { -webkit-app-region: no-drag; height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 99px; cursor: pointer; color: #fff; font: 600 .85rem var(--sys);
+  background: linear-gradient(135deg, var(--brand1), var(--brand2)); box-shadow: 0 3px 10px color-mix(in srgb, var(--brand1) 35%, transparent); }
+.tw-back-main:hover { filter: brightness(1.08); }
+body.mac .tw-bar { padding-left: 8px; }
