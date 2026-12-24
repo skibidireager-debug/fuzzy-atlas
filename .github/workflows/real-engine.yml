@@ -37,3 +37,17 @@ jobs:
           export ATLAS_TEST="$PWD/ci/engine_test.js"
           npx electron . 2>&1 | tee engine.log
           grep -q "ENGINE: .* passed, 0 failed" engine.log
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run the new features on real Electron (Mac)
+        run: |
+          export ATLAS_TEST="$PWD/ci/engine_test.js"
+          npx electron . 2>&1 | tee engine.log
+          grep -q "ENGINE: .* passed, 0 failed" engine.log
