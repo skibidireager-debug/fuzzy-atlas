@@ -77,7 +77,9 @@ module.exports = async (ctx) => {
     ctx.ipcMain.emit('tab:activate', {}, t.id); win.focus(); t.view.webContents.focus(); await sleep(500);
     const raw = [];
     t.view.webContents.on('found-in-page', (_e, r) => raw.push(r));
-    console.log('  active tab is test tab:', ctx.tabs.get(t.id) === t, 'url', t.view.webContents.getURL());
+    console.log('  before: visible', t.view.getVisible(), 'bounds', JSON.stringify(t.view.getBounds()));
+    ctx.ipcMain.emit('overlay', {}, false); await sleep(400); // a brand-new profile shows the sign-in screen over pages; close it like a person would
+    console.log('  after: visible', t.view.getVisible(), 'bounds', JSON.stringify(t.view.getBounds()));
     let best = null;
     for (let i = 0; i < 4 && !(best && best.matches >= 30); i++) {
       lastFind = null;
