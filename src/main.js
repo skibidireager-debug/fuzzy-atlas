@@ -1412,7 +1412,7 @@ function openExtPopup(id, rect) {
   const p = new BrowserWindow({
     parent: win, show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
     width: 360, height: 200, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1f1f1f' : '#ffffff', roundedCorners: true,
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, enablePreferredSizeMode: true },
   });
   p.__id = id;
   extPopup = p;
@@ -1424,10 +1424,16 @@ function openExtPopup(id, rect) {
   };
   place(360, 200);
   p.webContents.setWindowOpenHandler(({ url: u }) => { createTab(u); return { action: 'deny' }; });
-  // size the window to the pop-up's page, like Chrome does
-  const fit = () => p.webContents.executeJavaScript('[Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0), Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)]', true)
-    .then(([w, h]) => place(w, h)).catch(() => {});
-  p.webContents.on('did-finish-load', () => { fit(); setTimeout(fit, 250); setTimeout(fit, 900); if (!p.isDestroyed()) { p.show(); p.focus(); } });
+  // size the window to the pop-up's page, like Chrome does: Chromium tells us the size the page wants
+  let sized = false;
+  p.webContents.on('preferred-size-changed', (_e, size) => { if (!p.isDestroyed() && size?.width && size?.height) { sized = true; place(size.width, size.height); } });
+  // fallback for pages that never report a size: measure the body
+  const fit = () => {
+    if (p.isDestroyed() || sized) return;
+    p.webContents.executeJavaScript('(() => { const b = document.body; if (!b) return [0, 0]; const r = b.getBoundingClientRect(), cs = getComputedStyle(b); return [Math.max(b.scrollWidth, r.width + parseFloat(cs.marginLeft) + parseFloat(cs.marginRight)), Math.max(b.scrollHeight, r.height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom))]; })()', true)
+      .then(([w, h]) => { if (!sized && w && h) place(w, h); }).catch(() => {});
+  };
+  p.webContents.on('did-finish-load', () => { if (p.isDestroyed()) return; fit(); setTimeout(fit, 250); setTimeout(fit, 900); p.show(); p.focus(); });
   p.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape') { e.preventDefault(); p.close(); } });
   p.on('blur', () => { if (!p.isDestroyed() && !p.webContents.isDevToolsOpened()) p.close(); });
   p.on('closed', () => { if (extPopup === p) extPopup = null; });
