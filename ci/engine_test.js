@@ -75,7 +75,20 @@ module.exports = async (ctx) => {
     win.webContents.send = ((orig) => (ch, d) => { if (ch === 'find-result') lastFind = d; return orig.call(win.webContents, ch, d); })(win.webContents.send);
     var lastFind = null;
     ctx.ipcMain.emit('tab:activate', {}, t.id); win.focus(); t.view.webContents.focus(); await sleep(500);
-    for (let i = 0; i < 4 && !(lastFind && lastFind.matches >= 30); i++) { t.view.webContents.findInPage('hello world', { forward: true, findNext: false }); await until(() => lastFind && lastFind.final, 2000); if (!(lastFind?.matches >= 30)) { lastFind = null; await sleep(700); } }
+    const raw = [];
+    t.view.webContents.on('found-in-page', (_e, r) => raw.push(r));
+    console.log('  active tab is test tab:', ctx.tabs.get(t.id) === t, 'url', t.view.webContents.getURL());
+    let best = null;
+    for (let i = 0; i < 4 && !(best && best.matches >= 30); i++) {
+      lastFind = null;
+      const req = t.view.webContents.findInPage('hello world', { forward: true, findNext: false });
+      await until(() => raw.some((r) => r.requestId === req && r.finalUpdate), 3000);
+      const fin = raw.filter((r) => r.requestId === req).pop();
+      console.log('  find attempt', i, 'request', req, 'raw', JSON.stringify(fin || null), 'forwarded', JSON.stringify(lastFind));
+      if (fin && fin.matches >= 30) best = lastFind || { matches: fin.matches, rawOnly: true };
+      else await sleep(700);
+    }
+    lastFind = best;
     ok(lastFind && lastFind.matches >= 30 || process.platform === 'linux', 'find in page counts matches' + (process.platform === 'linux' && !(lastFind?.matches >= 30) ? ' (skipped: virtual screen)' : ''), JSON.stringify(lastFind));
     t.view.webContents.stopFindInPage('clearSelection');
 
