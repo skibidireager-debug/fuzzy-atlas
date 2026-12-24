@@ -34,18 +34,28 @@ async function load(dir) {
   return b;
 }
 
+// other sessions to block ads in too (private tabs)
+const extra = [];
+let enabledNow = false;
+function addSession(s) {
+  if (extra.includes(s)) return;
+  extra.push(s);
+  try { if (enabledNow && blocker && !blocker.isBlockingEnabled(s)) blocker.enableBlockingInSession(s); } catch {}
+}
+
 // Turn blocking on or off. Returns true when it's on.
 async function setEnabled(on, { dir, isAllowed, onBlocked, onError }) {
   allowed = isAllowed || allowed;
   onCount = onBlocked || onCount;
-  const s = session.defaultSession;
+  enabledNow = !!on;
+  const all = [session.defaultSession, ...extra];
   if (!on) {
-    if (blocker?.isBlockingEnabled(s)) blocker.disableBlockingInSession(s);
+    for (const s of all) { try { if (blocker?.isBlockingEnabled(s)) blocker.disableBlockingInSession(s); } catch {} }
     return false;
   }
   try {
     if (!blocker) blocker = await (loading ||= load(dir));
-    if (!blocker.isBlockingEnabled(s)) blocker.enableBlockingInSession(s);
+    for (const s of all) { try { if (!blocker.isBlockingEnabled(s)) blocker.enableBlockingInSession(s); } catch (e) { if (s === session.defaultSession) throw e; } }
     return true;
   } catch (e) {
     loading = null;
@@ -56,6 +66,7 @@ async function setEnabled(on, { dir, isAllowed, onBlocked, onError }) {
 
 module.exports = {
   setEnabled,
+  addSession,
   count: (wcId) => counts.get(wcId) || 0,
   reset: (wcId) => counts.delete(wcId),
   site,

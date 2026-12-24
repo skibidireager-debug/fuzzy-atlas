@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS = {
   wallRotate: 'never',             // 'never' | 'newtab' | 'daily'
   wallBlur: 0,
   wallDim: 0,
+  zoom: {},                        // site -> zoom level you picked there
   wallFit: 'smart',                // smart | fill | fit | dreamy: how a photo is shown
   wallPolish: true,                // soft colour tint, vignette and grain so any photo looks good
   wallEverywhere: false,           // show the wallpaper behind the whole browser
@@ -259,8 +260,28 @@ const memories = {
   },
 };
 
+// Bookmarks: the star in the address bar
+const bookmarks = {
+  list() { return readJson('bookmarks.json', []); },
+  has(url) { return this.list().some((b) => b.url === url); },
+  add(url, title, favicon) {
+    if (!/^(https?|file|chrome-extension):/.test(url) || this.has(url)) return this.list();
+    const list = [{ url, title: title || url, favicon: favicon || null, time: Date.now() }, ...this.list()];
+    writeJson('bookmarks.json', list); return list;
+  },
+  remove(url) { const list = this.list().filter((b) => b.url !== url); writeJson('bookmarks.json', list); return list; },
+  rename(url, title) { const list = this.list().map((b) => (b.url === url ? { ...b, title } : b)); writeJson('bookmarks.json', list); return list; },
+  search(q, n = 4) {
+    q = String(q || '').toLowerCase().trim();
+    if (!q) return [];
+    return this.list().filter((b) => b.url.toLowerCase().includes(q) || (b.title || '').toLowerCase().includes(q)).slice(0, n);
+  },
+};
+
 const history = {
   list() { return readJson('history.json', []); },
+  remove(url) { writeJson('history.json', this.list().filter((h) => h.url !== url)); },
+  clearSince(ms) { const cut = Date.now() - ms; writeJson('history.json', this.list().filter((h) => h.time < cut)); },
   add(url, title) {
     if (!/^https?:/.test(url)) return;
     const all = this.list();
@@ -307,4 +328,4 @@ const session = {
   save(tabs) { writeJson('session.json', { tabs }); },
 };
 
-module.exports = { settings, memories, history, session, file };
+module.exports = { settings, memories, history, bookmarks, session, file };

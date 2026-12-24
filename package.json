@@ -81,7 +81,7 @@
     ]
   },
   "devDependencies": {
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "updateRepo": "skibidireager-debug/fuzzy-atlas",
@@ -94,6 +94,7 @@
     "apiKey": "AIzaSyDsjY0eSW7aqj00jMYyLUe5j6VSb5dxW3I"
   },
   "dependencies": {
-    "@ghostery/adblocker-electron": "^2.20.3"
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "adm-zip": "^0.5.18"
   }
 }

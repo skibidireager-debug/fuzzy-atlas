@@ -69,11 +69,14 @@ $('rail-toggle').onclick = async () => { settings = await M.setSettings({ railEx
 M.onTabs((s) => {
   setTimeout(() => renderRail(), 0);
   const prevActive = state.activeId;
+  if (prevActive && prevActive !== s.activeId) closeFind?.();
   state = s;
   renderTabs();
   renderTools();
   const t = activeTab();
   if (!t) return;
+  $('store-add').classList.toggle('hidden', !storeDetailId(t.url));
+  renderAddrActs(t);
   if (document.activeElement !== $('address')) $('address').value = displayUrl(t.url);
   $('back').disabled = !t.canGoBack;
   $('forward').disabled = !t.canGoForward;
@@ -179,7 +182,7 @@ function renderTabs() {
     if (g && collapsed.has(g.name) && t.id !== state.activeId) continue;
     const el = document.createElement('div');
     const inSplit = state.split && (t.id === state.split.left || t.id === state.split.right);
-    el.className = 'tab' + (t.id === state.activeId ? ' active' : '') + (g ? ` grouped g-${g.color}` : '') + (t.asleep ? ' asleep' : '') + (inSplit ? ' in-split' : '');
+    el.className = 'tab' + (t.id === state.activeId ? ' active' : '') + (g ? ` grouped g-${g.color}` : '') + (t.asleep ? ' asleep' : '') + (inSplit ? ' in-split' : '') + (t.private ? ' private' : '');
     el.oncontextmenu = (e) => { e.preventDefault(); M.tabMenu(t.id); };
     if (t.asleep) el.title = 'Sleeping to save memory. Click to wake it up.';
     if (!seenTabs.has(t.id)) { el.classList.add('tab-enter'); seenTabs.add(t.id); }
@@ -187,11 +190,13 @@ function renderTabs() {
     const icon = t.loading ? '<span class="spinner"></span>'
       : t.favicon ? `<img src="${escapeHtml(t.favicon)}">`
       : '<span class="logo-dot small"></span>';
-    const extra = (t.media ? '<span class="tab-sound" title="Playing sound">🔊</span>' : '') + (inSplit ? '<span class="tab-split" title="In split view">◫</span>' : '');
+    const extra = (t.private ? '<span class="tab-priv" title="Private tab">🕶</span>' : '')
+      + (t.muted ? '<button class="tab-sound muted" title="Unmute this tab">🔇</button>' : (t.audible || t.media) ? '<button class="tab-sound" title="Mute this tab">🔊</button>' : '')
+      + (inSplit ? '<span class="tab-split" title="In split view">◫</span>' : '');
     el.innerHTML = `${icon}<span class="tab-title">${escapeHtml(t.title)}</span>${extra}<button class="tab-close" title="Close tab">×</button>`;
     el.dataset.id = t.id;
     el.onmousedown = (e) => { if (e.button === 1) { e.preventDefault(); M.closeTab(t.id); } };
-    el.onclick = (e) => { if (tabNoClick) return; if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else M.activateTab(t.id); };
+    el.onclick = (e) => { if (tabNoClick) return; if (e.target.classList.contains('tab-close')) M.closeTab(t.id); else if (e.target.closest('.tab-sound')) M.muteTab(t.id); else M.activateTab(t.id); };
     el.onpointerdown = (e) => tabDragStart(e, t, el);
     el.onpointermove = tabDragMove;
     el.onpointerup = (e) => tabDragEnd(e, false);
@@ -770,7 +775,17 @@ function showUpdate(info) {
   setTimeout(sendLayout, 30);
 }
 M.onEvent('update-available', showUpdate);
+M.onEvent('update-ready', (info) => {
+  updateInfo = info;
+  $('update-btn').classList.remove('hidden');
+  $('update-btn').classList.add('ready');
+  $('update-btn').querySelector('span').textContent = 'Restart to update';
+  $('update-btn').title = `Version ${info.latest} is downloaded. Restart now, or it installs by itself next time you quit.`;
+  $('update-status').textContent = `Version ${info.latest} is ready. It installs when you restart or quit.`;
+  setTimeout(sendLayout, 30);
+});
 M.onEvent('update-progress', (p) => {
+  if (p && typeof p === 'object') { if (p.background) $('update-status').textContent = `Downloading version ${updateInfo?.latest || ''} in the background… ${p.p === 'installing' ? '' : p.p + '%'}`; return; }
   const label = $('update-btn').querySelector('span');
   label.textContent = p === 'installing' ? 'Installing… restarting' : `Downloading ${p}%`;
   $('update-status').textContent = label.textContent;
@@ -2057,3 +2072,299 @@ $('adm-on-login').onsubmit = async (e) => {
 };
 $('adm-on-refresh').onclick = renderOnline;
 $('adm-on-out').onclick = async () => { await M.admin.onlineSignOut(); renderOnline(); };
+
+
+// ---------- extensions ----------
+let extList = [];
+const storeDetailId = (u) => { const m = /^https:\/\/(chromewebstore\.google\.com\/detail\/|chrome\.google\.com\/webstore\/detail\/)(?:[^/?#]+\/)?([a-p]{32})/.exec(u || ''); return m ? m[2] : null; };
+const rectOf = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+function renderExt(list) {
+  extList = list || [];
+  // pinned extensions get their own toolbar button
+  const pins = extList.filter((x) => x.enabled && x.pinned);
+  $('ext-pins').innerHTML = pins.map((x) => `<button class="icon-btn ext-pin" data-id="${escapeHtml(x.id)}" title="${escapeHtml(x.name)}">${x.icon ? `<img src="${escapeHtml(x.icon)}" alt="">` : `<b>${escapeHtml(x.name[0] || '?')}</b>`}</button>`).join('');
+  $('ext-pins').querySelectorAll('.ext-pin').forEach((b) => (b.onclick = () => { const x = extList.find((e) => e.id === b.dataset.id); if (x?.popup) M.ext.popup(x.id, rectOf(b)); else M.ext.menu(rectOf(b)); }));
+  setTimeout(sendLayout, 30);
+  // Settings › Extensions
+  const box = $('ext-list');
+  if (!box) return;
+  box.innerHTML = extList.length ? extList.map((x) => `
+    <div class="ext-item${x.enabled ? '' : ' off'}" data-id="${escapeHtml(x.id)}">
+      <span class="ext-ic">${x.icon ? `<img src="${escapeHtml(x.icon)}" alt="">` : escapeHtml(x.name[0] || '?')}</span>
+      <div class="ext-main"><b>${escapeHtml(x.name)}</b> <small>${escapeHtml(x.version)}${x.source === 'folder' ? ' · from a folder' : ''}</small>
+        <span class="hint">${escapeHtml(x.error ? '⚠️ ' + x.error : x.description || '')}</span></div>
+      <div class="ext-acts">
+        ${x.options && x.enabled ? '<button class="small" data-a="options">Options</button>' : ''}
+        <button class="small" data-a="pin" title="Show its button in the toolbar">${x.pinned ? 'Unpin' : 'Pin'}</button>
+        <button class="small danger" data-a="remove">Remove</button>
+        <label class="row check ext-on" title="On or off"><input type="checkbox" data-a="enabled" ${x.enabled ? 'checked' : ''}></label>
+      </div>
+    </div>`).join('') : '<p class="hint">No extensions yet.</p>';
+  box.querySelectorAll('.ext-item').forEach((row) => {
+    const id = row.dataset.id, x = extList.find((e) => e.id === id);
+    row.querySelector('[data-a=enabled]').onchange = (e) => M.ext.set(id, 'enabled', e.target.checked).then(renderExt);
+    row.querySelector('[data-a=pin]').onclick = () => M.ext.set(id, 'pinned', !x.pinned).then(renderExt);
+    row.querySelector('[data-a=options]')?.addEventListener('click', () => M.ext.set(id, 'options'));
+    row.querySelector('[data-a=remove]').onclick = () => { if (confirmInline(row.querySelector('[data-a=remove]'))) M.ext.set(id, 'remove').then(renderExt); };
+  });
+}
+// click once to arm, again to confirm (no pop-up dialogs)
+function confirmInline(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Sure?';
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 2500);
+  return false;
+}
+async function installExtension(input, from) {
+  const status = $('ext-status');
+  status.textContent = 'Downloading from the Chrome Web Store…';
+  if (from) { from.disabled = true; from.dataset.old = from.innerHTML; from.textContent = 'Adding…'; }
+  try {
+    const name = await M.ext.install(input);
+    status.textContent = `✓ ${name} added.`;
+    toast(`🧩 ${name} added to Fuzzy Atlas`);
+    $('ext-link').value = '';
+    return true;
+  } catch (e) {
+    const msg = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    status.textContent = msg; toast(msg);
+    return false;
+  } finally { if (from) { from.disabled = false; from.innerHTML = from.dataset.old; } }
+}
+M.onEvent('ext-progress', (p) => { $('ext-status').textContent = p === 'installing' ? 'Installing…' : 'Downloading from the Chrome Web Store…'; });
+M.onEvent('extensions', renderExt);
+M.onEvent('open-settings', async (sec) => { await openSettings(); document.querySelector(`.mtab[data-sec="${sec}"]`)?.click(); });
+$('ext-btn').onclick = () => M.ext.menu(rectOf($('ext-btn')));
+$('store-add').onclick = () => { const id = storeDetailId(activeTab()?.url); if (id) installExtension(id, $('store-add')); };
+$('ext-install').onclick = () => installExtension($('ext-link').value, $('ext-install'));
+$('ext-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ext-install').click(); } });
+$('ext-store').onclick = () => { M.newTab('https://chromewebstore.google.com/category/extensions'); closeSettings(); };
+$('ext-folder').onclick = async () => { try { const n = await M.ext.installFolder(); if (n) $('ext-status').textContent = `✓ ${n} added.`; } catch (e) { $('ext-status').textContent = String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); } };
+$('ext-update').onclick = async () => {
+  $('ext-status').textContent = 'Checking for newer versions…';
+  const r = await M.ext.updateAll().catch(() => []);
+  const changed = r.filter((x) => !x.error && x.from !== x.to);
+  $('ext-status').textContent = r.length ? (changed.length ? `Updated ${changed.map((x) => x.name).join(', ')}.` : 'Everything is up to date.') : 'Nothing to update.';
+};
+M.ext.list().then(renderExt).catch(() => {});
+
+
+// ---------- address bar extras: private badge, zoom, reader, bookmark star ----------
+function renderAddrActs(t) {
+  const web = t && t.url !== NEWTAB && /^(https?|file|chrome-extension):/.test(t.url);
+  $('priv-badge').classList.toggle('hidden', !t?.private);
+  document.body.classList.toggle('in-private', !!t?.private);
+  $('star-btn').classList.toggle('hidden', !web);
+  $('star-btn').classList.toggle('on', !!t?.bookmarked);
+  $('star-btn').title = t?.bookmarked ? 'Remove bookmark (Ctrl/Cmd+D)' : 'Bookmark this page (Ctrl/Cmd+D)';
+  $('reader-btn').classList.toggle('hidden', !web || !/^https?:/.test(t.url));
+  $('reader-btn').classList.toggle('on', !!t?.reader);
+  const z = Math.round((t?.zoom || 1) * 100);
+  $('zoom-pill').classList.toggle('hidden', !web || z === 100);
+  $('zoom-pill').textContent = z + '%';
+}
+$('star-btn').onclick = () => M.cmd('bookmark');
+$('reader-btn').onclick = () => M.cmd('reader');
+$('zoom-pill').onclick = () => M.zoomReset();
+
+// ---------- find on page (Ctrl/Cmd+F) ----------
+let findTimer = null;
+function openFind() {
+  $('findbar').classList.remove('hidden');
+  document.body.classList.add('finding');
+  $('find-text').focus(); $('find-text').select();
+  if ($('find-text').value) M.find($('find-text').value, true, false);
+  setTimeout(sendLayout, 30);
+}
+function closeFind() {
+  if ($('findbar').classList.contains('hidden')) return;
+  $('findbar').classList.add('hidden');
+  document.body.classList.remove('finding');
+  $('find-count').textContent = '';
+  M.findStop();
+  setTimeout(sendLayout, 30);
+}
+$('find-text').addEventListener('input', () => {
+  clearTimeout(findTimer);
+  const v = $('find-text').value;
+  if (!v) { M.findStop(); $('find-count').textContent = ''; return; }
+  findTimer = setTimeout(() => M.find(v, true, false), 120);
+});
+$('findbar').onsubmit = (e) => { e.preventDefault(); };
+$('find-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); if ($('find-text').value) M.find($('find-text').value, !e.shiftKey, true); }
+  if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+});
+$('find-next').onclick = () => { if ($('find-text').value) M.find($('find-text').value, true, true); };
+$('find-prev').onclick = () => { if ($('find-text').value) M.find($('find-text').value, false, true); };
+$('find-close').onclick = closeFind;
+M.onEvent('find-open', openFind);
+M.onEvent('find-step', (d) => { if ($('findbar').classList.contains('hidden')) return openFind(); if ($('find-text').value) M.find($('find-text').value, d > 0, true); });
+M.onEvent('find-result', (r) => {
+  $('find-count').textContent = r.matches ? `${r.active}/${r.matches}` : ($('find-text').value ? 'No matches' : '');
+  $('findbar').classList.toggle('none', !r.matches && !!$('find-text').value);
+});
+
+$('newtab-btn').addEventListener('contextmenu', (e) => { e.preventDefault(); M.newPrivateTab(); });
+
+// ---------- Library: history, bookmarks, memory ----------
+let libPage = 'history', libData = [];
+const favFor = (u) => { const h = hostOf(u); return h ? `https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(h)}` : ''; };
+const mb = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB');
+async function openLibrary(page = 'history') {
+  const shot = await M.pageSnapshot().catch(() => null);
+  if (shot) $('content').style.backgroundImage = `url(${shot})`;
+  M.overlay(true);
+  $('library').classList.remove('hidden');
+  showLibPage(page);
+}
+function closeLibrary() {
+  if ($('library').classList.contains('hidden')) return;
+  $('library').classList.add('hidden');
+  $('content').style.backgroundImage = '';
+  M.overlay(false);
+}
+async function showLibPage(page) {
+  libPage = page;
+  document.querySelectorAll('.lib-tab').forEach((b) => b.classList.toggle('on', b.dataset.lib === page));
+  const tab = document.querySelector(`.lib-tab[data-lib="${page}"]`);
+  $('lib-title').textContent = tab.lastChild.textContent.trim();
+  $('lib-sub').textContent = tab.dataset.sub;
+  document.querySelectorAll('.lib-hist-only').forEach((x) => x.classList.toggle('hidden', page !== 'history'));
+  $('lib-free').classList.toggle('hidden', page !== 'memory');
+  $('lib-search').classList.toggle('hidden', page === 'memory');
+  $('lib-search').value = '';
+  libData = page === 'history' ? await M.historyAll() : page === 'bookmarks' ? await M.bookmarks.list() : [];
+  renderLib();
+  if (page !== 'memory') $('lib-search').focus();
+}
+function dayLabel(t) {
+  const d = new Date(t), now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+async function renderLib() {
+  const body = $('lib-body');
+  if (libPage === 'memory') {
+    const m = await M.memStats();
+    const max = Math.max(1, ...m.perTab.map((x) => x.bytes));
+    body.innerHTML = `<div class="set-group"><div class="mem-total"><b>${mb(m.total)}</b><span>used by Fuzzy Atlas right now${m.sleeping ? ` · ${m.sleeping} tab${m.sleeping > 1 ? 's' : ''} sleeping` : ''}</span></div>
+      <p class="hint">Tabs you haven't looked at for a while go to sleep by themselves (Settings › Tools). “Free up memory” puts every tab you aren't using to sleep now; they wake up when you click them.</p></div>
+      <div class="set-group">${m.perTab.length ? m.perTab.map((x) => `<div class="mem-row"><span class="mem-name">${escapeHtml(x.title)}</span><span class="mem-bar"><i style="width:${Math.round((x.bytes / max) * 100)}%"></i></span><span class="mem-val">${x.bytes ? mb(x.bytes) : '—'}</span></div>`).join('') : '<p class="hint">No open pages.</p>'}</div>`;
+    return;
+  }
+  const q = $('lib-search').value.trim().toLowerCase();
+  const rows = libData.filter((x) => !q || x.url.toLowerCase().includes(q) || (x.title || '').toLowerCase().includes(q)).slice(0, 400);
+  if (!rows.length) { body.innerHTML = `<p class="lib-empty">${q ? 'Nothing matches.' : libPage === 'history' ? 'No history yet.' : 'No bookmarks yet. Press the ☆ in the address bar to add one.'}</p>`; return; }
+  let html = '', lastDay = '';
+  for (const x of rows) {
+    if (libPage === 'history') { const d = dayLabel(x.time); if (d !== lastDay) { html += `<div class="lib-day">${escapeHtml(d)}</div>`; lastDay = d; } }
+    const time = libPage === 'history' ? new Date(x.time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+    html += `<div class="lib-row" data-u="${escapeHtml(x.url)}">
+      ${time ? `<span class="lib-time">${time}</span>` : ''}<img src="${escapeHtml(x.favicon || favFor(x.url))}" alt="">
+      <span class="lib-text"><b>${escapeHtml(x.title || x.url)}</b><small>${escapeHtml(x.url.replace(/^https?:\/\/(www\.)?/, ''))}</small></span>
+      ${libPage === 'bookmarks' ? '<button class="lib-x" data-a="rename" title="Rename">✎</button>' : ''}
+      <button class="lib-x" data-a="remove" title="Remove">✕</button></div>`;
+  }
+  body.innerHTML = `<div class="set-group lib-list">${html}</div>`;
+  body.querySelectorAll('.lib-row').forEach((row) => {
+    const u = row.dataset.u;
+    row.onclick = async (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'remove') { libData = libPage === 'history' ? await M.historyRemove(u) : await M.bookmarks.remove(u); renderLib(); return; }
+      if (a === 'rename') {
+        const b = row.querySelector('b'); const old = b.textContent;
+        const inp = document.createElement('input'); inp.value = old; inp.className = 'lib-rename'; b.replaceWith(inp); inp.focus(); inp.select();
+        const done = async (save) => { if (save && inp.value.trim()) libData = await M.bookmarks.rename(u, inp.value.trim()); renderLib(); };
+        inp.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
+        inp.onblur = () => done(true); inp.onclick = (ev) => ev.stopPropagation();
+        return;
+      }
+      closeLibrary();
+      M.newTab(u);
+    };
+  });
+}
+document.querySelectorAll('.lib-tab').forEach((b) => (b.onclick = () => showLibPage(b.dataset.lib)));
+$('lib-search').addEventListener('input', renderLib);
+$('lib-close').onclick = closeLibrary;
+$('library').addEventListener('mousedown', (e) => { if (e.target === $('library')) closeLibrary(); });
+$('lib-clear').onclick = async () => {
+  if (!confirmInline($('lib-clear'))) return;
+  libData = await M.historyClearSince(Number($('lib-clear-range').value));
+  renderLib(); toast('History cleared');
+};
+$('lib-free').onclick = async () => { const n = await M.memFree(); toast(n ? `Put ${n} tab${n > 1 ? 's' : ''} to sleep` : 'Nothing to free: every tab is in use'); renderLib(); };
+M.onEvent('open-library', (p) => openLibrary(p));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('library').classList.contains('hidden')) closeLibrary(); });
+
+// ---------- Ctrl/Cmd+K: search open tabs, bookmarks, history and commands ----------
+const COMMANDS = [
+  ['New tab', 'new-tab', '➕'], ['New private tab', 'private-tab', '🕶'], ['Reopen closed tab', 'reopen-tab', '↩'],
+  ['Reader mode', 'reader', '📖'], ['Bookmark this page', 'bookmark', '⭐'], ['Find on page', 'find', '🔍'],
+  ['Take a screenshot', 'screenshot', '📸'], ['Pop out video', 'pip', '🖼'], ['Translate page', 'translate', '文'],
+  ['Sort tabs with AI', 'organize-tabs', '✨'], ['Show history', 'history', '🕘'], ['Show bookmarks', 'bookmarks', '⭐'],
+  ['Memory used by tabs', 'memory', '🧠'], ['Print', 'print', '🖨'], ['Zoom in', 'zoom-in', '＋'], ['Zoom out', 'zoom-out', '－'],
+  ['Actual size', 'zoom-reset', '⊙'], ['Mute this tab', 'mute-tab', '🔇'], ['Full screen', 'fullscreen', '⛶'],
+  ['Settings', 'settings', '⚙️'], ['Extensions', 'extensions', '🧩'], ['AI sidebar', 'toggle-sidebar', '🌐'],
+];
+let pal = { items: [], sel: 0, open: false };
+async function openPalette() {
+  if (pal.open) return;
+  pal.open = true;
+  const shot = await M.pageSnapshot().catch(() => null);
+  if (shot && pal.open) $('content').style.backgroundImage = `url(${shot})`;
+  M.overlay(true);
+  $('palette').classList.remove('hidden');
+  $('pal-input').value = '';
+  $('pal-input').focus();
+  palSearch();
+}
+function closePalette() {
+  if (!pal.open) return;
+  pal.open = false;
+  $('palette').classList.add('hidden');
+  $('content').style.backgroundImage = '';
+  M.overlay(false);
+}
+async function palSearch() {
+  const q = $('pal-input').value.trim().toLowerCase();
+  const [tabsFound, marks, hist] = await Promise.all([M.searchTabs(q), M.bookmarks.list(), q ? M.historySearch(q, 5) : Promise.resolve([])]);
+  const items = [];
+  for (const t of tabsFound.slice(0, q ? 6 : 8)) items.push({ kind: 'tab', id: t.id, title: t.title, sub: t.url.replace(/^https?:\/\/(www\.)?/, ''), icon: t.favicon || favFor(t.url), tag: 'Switch to tab' });
+  for (const c of COMMANDS.filter((c) => !q || c[0].toLowerCase().includes(q)).slice(0, q ? 5 : 6)) items.push({ kind: 'cmd', cmd: c[1], title: c[0], emoji: c[2], tag: 'Command' });
+  for (const b of marks.filter((b) => q && (b.url.toLowerCase().includes(q) || (b.title || '').toLowerCase().includes(q))).slice(0, 4)) items.push({ kind: 'url', url: b.url, title: b.title, sub: b.url.replace(/^https?:\/\/(www\.)?/, ''), icon: b.favicon || favFor(b.url), tag: 'Bookmark' });
+  for (const h of (hist || []).slice(0, 4)) if (!items.some((x) => x.url === h.url)) items.push({ kind: 'url', url: h.url, title: h.title || h.url, sub: h.url.replace(/^https?:\/\/(www\.)?/, ''), icon: favFor(h.url), tag: 'History' });
+  if (q) items.push({ kind: 'go', text: $('pal-input').value.trim(), title: `Search or go to “${$('pal-input').value.trim()}”`, emoji: '↗', tag: 'Enter' });
+  pal.items = items; pal.sel = 0;
+  palRender();
+}
+function palRender() {
+  $('pal-list').innerHTML = pal.items.length ? pal.items.map((it, i) => `<div class="pal-item${i === pal.sel ? ' sel' : ''}" data-i="${i}">
+    <span class="pal-ic">${it.emoji ? escapeHtml(it.emoji) : `<img src="${escapeHtml(it.icon || '')}" alt="">`}</span>
+    <span class="pal-text"><b>${escapeHtml(it.title || '')}</b>${it.sub ? `<small>${escapeHtml(it.sub)}</small>` : ''}</span>
+    <span class="pal-tag">${escapeHtml(it.tag)}</span></div>`).join('') : '<p class="lib-empty">Nothing found.</p>';
+  $('pal-list').querySelectorAll('.pal-item').forEach((el) => { el.onmouseenter = () => { pal.sel = Number(el.dataset.i); markPal(); }; el.onclick = () => palRun(pal.items[Number(el.dataset.i)]); });
+  markPal();
+}
+function markPal() { $('pal-list').querySelectorAll('.pal-item').forEach((el, i) => el.classList.toggle('sel', i === pal.sel)); $('pal-list').querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
+function palRun(it) {
+  if (!it) return;
+  closePalette();
+  if (it.kind === 'tab') M.activateTab(it.id);
+  else if (it.kind === 'url') M.newTab(it.url);
+  else if (it.kind === 'go') M.newTab(it.text);
+  else if (it.cmd === 'memory') openLibrary('memory');
+  else if (it.cmd === 'extensions') M.ext.menu(rectOf($('ext-btn')));
+  else M.cmd(it.cmd);
+}
+let palTimer;
+$('pal-input').addEventListener('input', () => { clearTimeout(palTimer); palTimer = setTimeout(palSearch, 60); });
+$('pal-input').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); pal.sel = Math.min(pal.items.length - 1, pal.sel + 1); markPal(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); pal.sel = Math.max(0, pal.sel - 1); markPal(); }
+  else if (e.key === 'Enter') { e.preventDefault(); palRun(pal.items[pal.sel]); }
+  else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+});
+$('palette').addEventListener('mousedown', (e) => { if (e.target === $('palette')) closePalette(); });
+M.onEvent('command-open', openPalette);

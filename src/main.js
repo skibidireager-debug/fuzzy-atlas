@@ -3,10 +3,11 @@ const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, clipboard, na
 const fs = require('fs');
 const { pathToFileURL, fileURLToPath } = require('url');
 const path = require('path');
-const { settings, memories, history, session, file: dataFile } = require('./store');
+const { settings, memories, history, bookmarks, session, file: dataFile } = require('./store');
 const { chatStream, listModels, takeSwitch } = require('./ai');
 const { runAgent } = require('./agent');
 const updater = require('./updater');
+const extensions = require('./extensions');
 const admin = require('./admin');
 const account = require('./account');
 const adblock = require('./adblock');
@@ -65,13 +66,15 @@ function send(channel, data) { if (ui && !ui.isDestroyed()) ui.send(channel, dat
 function tabInfo(t) {
   return { id: t.id, url: t.url, title: t.title || (t.url === NEWTAB ? 'New Tab' : t.url), favicon: t.favicon, loading: t.loading,
     asleep: !!t.asleep, media: !!t.media, group: t.group || null, blocked: t.view ? adblock.count(t.view.webContents.id) : 0,
+    private: !!t.private, audible: !!t.view?.webContents.isCurrentlyAudible(), muted: !!t.view?.webContents.isAudioMuted(),
+    zoom: t.zoom || 1, bookmarked: bookmarks.has(t.url), reader: !!t.reader,
     canGoBack: !!t.view?.webContents.navigationHistory.canGoBack(), canGoForward: !!t.view?.webContents.navigationHistory.canGoForward() };
 }
 let saveTimer = null;
 function pushTabs() {
   send('tabs', { tabs: [...tabs.values()].map(tabInfo), activeId, split: splitShown() ? split : null });
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => session.save([...tabs.values(), ...popped].map((t) => t.url).filter((u) => /^https?:/.test(u))), 1000);
+  saveTimer = setTimeout(() => session.save([...tabs.values(), ...popped].filter((t) => !t.private).map((t) => t.url).filter((u) => /^https?:/.test(u))), 1000);
 }
 
 // Is split view on, and is one of its two tabs the one in front?
@@ -105,14 +108,62 @@ function layout() {
 }
 
 // ---------- tabs ----------
+// ---------- private tabs: their own cookies and logins, kept only in memory, no history ----------
+let privSes = null;
+function privateSession() {
+  if (privSes) return privSes;
+  privSes = electronSession.fromPartition('fuzzy-private'); // no "persist:" = nothing is written to disk
+  privSes.setUserAgent(app.userAgentFallback);
+  adblock.addSession(privSes);
+  downloads.attach(privSes, (list) => { send('downloads', list); if (dlPopup && !dlPopup.isDestroyed()) dlPopup.webContents.send('downloads', list); });
+  return privSes;
+}
+// forget everything a private tab saw once the last private tab closes
+function maybeClearPrivate() {
+  if (!privSes || [...tabs.values(), ...popped].some((t) => t.private)) return;
+  privSes.clearStorageData().catch(() => {});
+  privSes.clearCache().catch(() => {});
+  privSes.clearAuthCache?.().catch?.(() => {});
+}
+
+// ---------- zoom: Chrome's steps, remembered per site ----------
+const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };
+function setZoom(t, factor, remember = true) {
+  const wc = t?.view?.webContents;
+  if (!wc) return;
+  factor = Math.max(0.25, Math.min(5, factor));
+  wc.setZoomFactor(factor);
+  t.zoom = factor;
+  const host = hostOf(t.url);
+  if (remember && host && !t.private) {
+    const z = { ...(settings.get().zoom || {}) };
+    if (Math.abs(factor - 1) < 0.001) delete z[host]; else z[host] = factor;
+    settings.update({ zoom: z });
+  }
+  pushTabs();
+}
+function stepZoom(t, dir) {
+  const cur = t?.zoom || 1;
+  const next = dir === 0 ? 1 : dir > 0 ? ZOOMS.find((z) => z > cur + 0.001) || 5 : [...ZOOMS].reverse().find((z) => z < cur - 0.001) || 0.25;
+  setZoom(t, next);
+  send('toast', `Zoom ${Math.round(next * 100)}%`);
+}
+function restoreZoom(t) {
+  const f = (settings.get().zoom || {})[hostOf(t.url)] || 1;
+  if (Math.abs((t.zoom || 1) - f) > 0.001 || f !== 1) { t.view?.webContents.setZoomFactor(f); t.zoom = f; }
+}
+
 function ensureView(t) {
   if (t.view) return t.view;
-  const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+  const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, spellcheck: true, ...(t.private ? { session: privateSession() } : {}) } });
   t.view = view;
   win.contentView.addChildView(view);
   const wc = view.webContents;
   const update = () => { t.url = wc.getURL() || t.url; t.title = wc.getTitle(); if (t.popped) twState(t); else pushTabs(); };
-  wc.on('did-navigate', update);
+  wc.on('did-navigate', () => { t.reader = false; restoreZoom(t); update(); });
+  wc.on('audio-state-changed', () => pushTabs());
+  wc.on('found-in-page', (_e, r) => { if (t.id === activeId) send('find-result', { matches: r.matches, active: r.activeMatchOrdinal, final: r.finalUpdate }); });
   wc.on('did-navigate-in-page', update);
   wc.on('page-title-updated', update);
   wc.on('page-favicon-updated', (_e, icons) => { t.favicon = icons[0]; update(); });
@@ -140,15 +191,15 @@ function ensureView(t) {
     if (!isMain || code === -3) return;
     wc.executeJavaScript(`document.body.innerHTML = '<div style="font-family:system-ui;padding:60px;color:#555"><h2>This page could not be opened</h2><p>${String(desc).replace(/'/g, '')}</p><p>${String(url).replace(/'/g, '').slice(0, 200)}</p></div>'`).catch(() => {});
   });
-  wc.setWindowOpenHandler(({ url }) => { if (win) { createTab(url); win.focus(); } else wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
+  wc.setWindowOpenHandler(({ url }) => { if (win) { createTab(url, true, false, { private: t.private }); win.focus(); } else wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
   wc.on('context-menu', (_e, p) => pageContextMenu(t, p));
   wc.on('render-process-gone', (_e, d) => admin.errors.add('page', `A page stopped working (${d.reason})`, t.url));
   wc.on('before-input-event', (e, input) => { if (t.popped ? twShortcut(t, input) : handleShortcut(input)) e.preventDefault(); });
   return view;
 }
 
-function createTab(url = NEWTAB, activate = true, asleep = false) {
-  const t = { id: nextId++, view: null, url: NEWTAB, title: 'New Tab', favicon: null, loading: false, lastActive: Date.now() };
+function createTab(url = NEWTAB, activate = true, asleep = false, opts = {}) {
+  const t = { id: nextId++, view: null, url: NEWTAB, title: opts.private ? 'Private tab' : 'New Tab', favicon: null, loading: false, lastActive: Date.now(), private: !!opts.private };
   tabs.set(t.id, t);
   admin.stats.count('tabsOpened');
   if (activate) activeId = t.id;
@@ -192,17 +243,174 @@ function navigate(id, input) {
   pushTabs(); layout();
 }
 
+const closedTabs = []; // for Reopen closed tab (Cmd/Ctrl+Shift+T)
 function closeTab(id) {
   const t = tabs.get(id);
   if (!t) return;
+  if (t.url !== NEWTAB && !t.private && /^(https?|file|chrome-extension):/.test(t.url)) {
+    closedTabs.push({ url: t.url, index: [...tabs.keys()].indexOf(id), group: t.group || null });
+    if (closedTabs.length > 25) closedTabs.shift();
+  }
   if (t.view) { win.contentView.removeChildView(t.view); t.view.webContents.close(); }
   const ids = [...tabs.keys()];
   const idx = ids.indexOf(id);
   tabs.delete(id);
   if (split && (split.left === id || split.right === id)) split = null;
+  if (t.private) setTimeout(maybeClearPrivate, 50);
   if (!tabs.size) return createTab();
   if (activeId === id) activeId = [...tabs.keys()][Math.max(0, idx - 1)];
   pushTabs(); layout();
+}
+function reopenClosedTab() {
+  const c = closedTabs.pop();
+  if (!c) { send('toast', 'No closed tabs to reopen.'); return; }
+  const t = createTab(c.url);
+  t.group = c.group;
+  const list = [...tabs.values()].filter((x) => x.id !== t.id);
+  list.splice(Math.min(c.index, list.length), 0, t);
+  tabs.clear(); for (const x of list) tabs.set(x.id, x);
+  pushTabs();
+}
+function cycleTab(dir) {
+  const ids = [...tabs.keys()];
+  if (ids.length < 2) return;
+  const i = ids.indexOf(activeId);
+  activate(ids[(i + dir + ids.length) % ids.length]);
+}
+function toggleBookmark(t) {
+  if (!t || t.url === NEWTAB) return;
+  if (bookmarks.has(t.url)) { bookmarks.remove(t.url); send('toast', 'Bookmark removed'); }
+  else { bookmarks.add(t.url, t.title, t.favicon); send('toast', '★ Bookmarked'); }
+  send('bookmarks', bookmarks.list());
+  pushTabs();
+}
+
+// ---------- memory: how much each tab uses ----------
+function memoryStats() {
+  const metrics = app.getAppMetrics();
+  const byPid = new Map(metrics.map((m) => [m.pid, (m.memory?.workingSetSize || 0) * 1024]));
+  const total = metrics.reduce((n, m) => n + (m.memory?.workingSetSize || 0) * 1024, 0);
+  const perTab = [...tabs.values(), ...popped].filter((t) => t.view).map((t) => {
+    let pid = 0; try { pid = t.view.webContents.getOSProcessId(); } catch {}
+    return { id: t.id, title: t.title || t.url, bytes: byPid.get(pid) || 0 };
+  }).sort((a, b) => b.bytes - a.bytes);
+  const sleeping = [...tabs.values()].filter((t) => t.asleep).length;
+  return { total, perTab, sleeping };
+}
+
+// ---------- the menu bar (Mac) and menu shortcuts ----------
+function buildAppMenu() {
+  const mac = process.platform === 'darwin';
+  const c = (cmd) => () => doCommand(cmd);
+  const template = [
+    ...(mac ? [{ label: 'Fuzzy Atlas', submenu: [
+      { role: 'about' }, { type: 'separator' },
+      { label: 'Settings…', accelerator: 'Cmd+,', click: c('settings') },
+      { label: 'Extensions…', click: () => send('open-settings', 'sec-ext') }, { type: 'separator' },
+      { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+    ] }] : []),
+    { label: 'File', submenu: [
+      { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: c('new-tab') },
+      { label: 'New Private Tab', accelerator: 'CmdOrCtrl+Shift+N', click: c('private-tab') },
+      { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', click: c('reopen-tab') },
+      { label: 'Open Location…', accelerator: 'CmdOrCtrl+L', click: c('focus-address') },
+      { type: 'separator' },
+      { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: c('close-tab') },
+      { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: c('print') },
+      ...(mac ? [] : [{ type: 'separator' }, { label: 'Settings', accelerator: 'Ctrl+,', click: c('settings') }, { role: 'quit' }]),
+    ] },
+    { label: 'Edit', submenu: [
+      { role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' },
+      { type: 'separator' },
+      { label: 'Find…', accelerator: 'CmdOrCtrl+F', click: c('find') },
+      { label: 'Find Next', accelerator: 'CmdOrCtrl+G', click: c('find-next') },
+      { label: 'Find Previous', accelerator: 'CmdOrCtrl+Shift+G', click: c('find-prev') },
+      ...(mac ? [{ type: 'separator' }, { role: 'startSpeaking' }, { role: 'stopSpeaking' }] : []),
+    ] },
+    { label: 'View', submenu: [
+      { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: c('reload') },
+      { label: 'Reader Mode', accelerator: 'CmdOrCtrl+Shift+R', click: c('reader') },
+      { type: 'separator' },
+      { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: c('zoom-in') },
+      { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: c('zoom-out') },
+      { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: c('zoom-reset') },
+      { type: 'separator' },
+      { label: 'AI Sidebar', accelerator: 'CmdOrCtrl+E', click: c('toggle-sidebar') },
+      { label: 'Search Tabs and Commands…', accelerator: 'CmdOrCtrl+K', click: c('command') },
+      { label: 'Toggle Full Screen', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11', click: c('fullscreen') },
+      { type: 'separator' },
+      { label: 'Developer Tools', accelerator: mac ? 'Alt+Cmd+I' : 'Ctrl+Shift+I', click: c('devtools') },
+    ] },
+    { label: 'History', submenu: [
+      { label: 'Back', accelerator: 'CmdOrCtrl+[', click: c('back') },
+      { label: 'Forward', accelerator: 'CmdOrCtrl+]', click: c('forward') },
+      { label: 'Home', click: c('home') },
+      { type: 'separator' },
+      { label: 'Show All History', accelerator: 'CmdOrCtrl+Y', click: c('history') },
+    ] },
+    { label: 'Bookmarks', submenu: [
+      { label: 'Bookmark This Page', accelerator: 'CmdOrCtrl+D', click: c('bookmark') },
+      { label: 'Show All Bookmarks', accelerator: 'CmdOrCtrl+Shift+O', click: c('bookmarks') },
+    ] },
+    { label: 'Tab', submenu: [
+      { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: c('next-tab') },
+      { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: c('prev-tab') },
+      { label: 'Mute Tab', click: c('mute-tab') },
+      { label: 'Screenshot', accelerator: 'CmdOrCtrl+Shift+S', click: c('screenshot') },
+      { label: 'Pop Out Video', click: c('pip') },
+      { label: 'Translate Page', click: c('translate') },
+    ] },
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [{ label: 'Fuzzy Atlas on GitHub', click: () => createTab('https://github.com/' + (require('../package.json').updateRepo || '')) }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// ---------- reader mode: just the article, in clean big text (Mozilla's Readability, like Firefox) ----------
+let READABILITY = null;
+const READER_CSS = `html.fa-reader{background:#fbf7f0!important;color:#2b2b2b!important}
+html.fa-reader body{margin:0!important;padding:0!important;background:#fbf7f0!important;font:20px/1.7 Charter,'Iowan Old Style',Georgia,serif!important}
+html.fa-reader.fa-dark,html.fa-reader.fa-dark body{background:#1b1b1d!important;color:#e6e3dc!important}
+.fa-rd{max-width:680px;margin:0 auto;padding:72px 28px 120px}
+.fa-rd h1{font:700 2.1em/1.15 -apple-system,'Segoe UI',system-ui,sans-serif;margin:0 0 .4em;letter-spacing:-.01em}
+.fa-rd .fa-meta{font:500 .8em -apple-system,'Segoe UI',system-ui,sans-serif;opacity:.6;margin-bottom:2em}
+.fa-rd img,.fa-rd video,.fa-rd figure{max-width:100%!important;height:auto!important;border-radius:10px}
+.fa-rd a{color:#3b6fd8}.fa-dark .fa-rd a{color:#8ab4f8}
+.fa-rd pre{white-space:pre-wrap;background:rgba(127,127,127,.12);padding:14px;border-radius:10px;font-size:.8em}
+.fa-rd blockquote{border-left:4px solid rgba(127,127,127,.35);margin-left:0;padding-left:18px;opacity:.85}
+.fa-bar{position:fixed;top:14px;right:14px;display:flex;gap:6px;z-index:2147483647;font:600 14px -apple-system,'Segoe UI',system-ui,sans-serif}
+.fa-bar button{border:0;border-radius:99px;padding:8px 14px;cursor:pointer;background:rgba(127,127,127,.18);color:inherit;font:inherit}
+.fa-bar button:hover{background:rgba(127,127,127,.3)}`;
+function readerScript(dark) {
+  READABILITY ||= fs.readFileSync(path.join(__dirname, 'vendor', 'Readability.js'), 'utf8');
+  return `(function(){ ${READABILITY}
+  ;try {
+    const a = new Readability(document.cloneNode(true)).parse();
+    if (!a || !a.content || (a.textContent || '').trim().length < 400) return 'none';
+    const esc = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const words = (a.textContent || '').trim().split(/\s+/).length;
+    document.documentElement.className = 'fa-reader${dark ? ' fa-dark' : ''}';
+    document.body.innerHTML = '<div class="fa-bar"><button id="fa-listen">▶ Listen</button><button id="fa-theme">◐</button><button id="fa-exit">✕ Exit reader</button></div>'
+      + '<article class="fa-rd"><h1>' + esc(a.title) + '</h1><div class="fa-meta">' + esc([a.byline, a.siteName, Math.max(1, Math.round(words / 230)) + ' min read'].filter(Boolean).join(' · ')) + '</div>' + a.content + '</article>';
+    window.scrollTo(0, 0);
+    document.getElementById('fa-exit').onclick = () => { speechSynthesis.cancel(); location.reload(); };
+    document.getElementById('fa-theme').onclick = () => document.documentElement.classList.toggle('fa-dark');
+    document.getElementById('fa-listen').onclick = (e) => {
+      if (speechSynthesis.speaking) { speechSynthesis.cancel(); e.target.textContent = '▶ Listen'; return; }
+      const u = new SpeechSynthesisUtterance(document.querySelector('.fa-rd').innerText.slice(0, 30000));
+      u.onend = () => { e.target.textContent = '▶ Listen'; };
+      speechSynthesis.speak(u); e.target.textContent = '■ Stop';
+    };
+    return 'ok';
+  } catch (e) { return 'none'; } })()`;
+}
+async function toggleReader(t) {
+  const wc = t?.view?.webContents;
+  if (!wc || t.url === NEWTAB) return;
+  if (t.reader) { t.reader = false; wc.reload(); pushTabs(); return; }
+  await wc.insertCSS(READER_CSS).catch(() => {});
+  const r = await wc.executeJavaScript(readerScript(nativeTheme.shouldUseDarkColors), true).catch(() => 'none');
+  if (r === 'ok') { t.reader = true; pushTabs(); } else send('toast', 'Reader mode works on articles, and this page doesn\'t look like one.');
 }
 
 function activate(id) {
@@ -370,11 +578,28 @@ function handleShortcut(input) {
     return true;
   }
   if (input.key === 'Escape' && win?.isFullScreen()) { win.setFullScreen(false); return true; }
+  // Ctrl+Tab / Ctrl+Shift+Tab on every computer
+  if (input.control && input.key === 'Tab') { doCommand(input.shift ? 'prev-tab' : 'next-tab'); return true; }
   const mod = process.platform === 'darwin' ? input.meta : input.control;
   if (!mod) return false;
   const k = input.key.toLowerCase();
   if (input.shift && k === 'a') { send('open-admin'); return true; }
   if (input.shift && k === 's') { doCommand('screenshot'); return true; }
+  // the usual browser shortcuts
+  if (input.shift && k === 't') { doCommand('reopen-tab'); return true; }
+  if (input.shift && k === 'n') { doCommand('private-tab'); return true; }
+  if (input.shift && k === 'r') { doCommand('reader'); return true; }
+  if (input.shift && (k === '[' || k === '{')) { doCommand('prev-tab'); return true; }
+  if (input.shift && (k === ']' || k === '}')) { doCommand('next-tab'); return true; }
+  if (input.shift && k === 'g') { doCommand('find-prev'); return true; }
+  if (input.alt && (k === 'i' || input.code === 'KeyI')) { doCommand('devtools'); return true; }
+  if (!input.shift && !input.alt) {
+    if (/^[1-9]$/.test(k)) { const ids = [...tabs.keys()]; activate(k === '9' ? ids[ids.length - 1] : ids[Number(k) - 1]); return true; }
+    const more = { f: 'find', g: 'find-next', p: 'print', d: 'bookmark', y: 'history', k: 'command', ',': 'settings', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' };
+    if (more[k]) { doCommand(more[k]); return true; }
+  }
+  if (input.shift && (k === '+' || k === '=')) { doCommand('zoom-in'); return true; }
+  if (input.shift || input.alt) return false;
   const map = { t: 'new-tab', w: 'close-tab', l: 'focus-address', r: 'reload', e: 'toggle-sidebar', '[': 'back', ']': 'forward' };
   if (!map[k]) return false;
   doCommand(map[k]);
@@ -397,6 +622,25 @@ function doCommand(cmd) {
     case 'organize-tabs': organizeTabs(); break;
     case 'ungroup-tabs': for (const t of tabs.values()) t.group = null; pushTabs(); break;
     case 'split-close': split = null; pushTabs(); layout(); break;
+    case 'reopen-tab': reopenClosedTab(); break;
+    case 'private-tab': createTab(NEWTAB, true, false, { private: true }); send('focus-address'); break;
+    case 'next-tab': cycleTab(1); break;
+    case 'prev-tab': cycleTab(-1); break;
+    case 'find': send('find-open'); break;
+    case 'find-next': send('find-step', 1); break;
+    case 'find-prev': send('find-step', -1); break;
+    case 'print': wc?.print({}, () => {}); break;
+    case 'zoom-in': stepZoom(active(), 1); break;
+    case 'zoom-out': stepZoom(active(), -1); break;
+    case 'zoom-reset': stepZoom(active(), 0); break;
+    case 'bookmark': toggleBookmark(active()); break;
+    case 'history': send('open-library', 'history'); break;
+    case 'bookmarks': send('open-library', 'bookmarks'); break;
+    case 'reader': toggleReader(active()); break;
+    case 'devtools': if (wc) wc.isDevToolsOpened() ? wc.closeDevTools() : wc.openDevTools({ mode: 'detach' }); break;
+    case 'mute-tab': { const t = active(); if (t?.view) { t.view.webContents.setAudioMuted(!t.view.webContents.isAudioMuted()); pushTabs(); } break; }
+    case 'command': send('command-open'); break;
+    case 'settings': send('open-settings', 'sec-profile'); break;
     default: send(cmd);
   }
 }
@@ -407,9 +651,16 @@ function pageContextMenu(t, p) {
     if (settings.get().featAI !== false) items.push({ label: 'Ask AI about “' + p.selectionText.slice(0, 30) + (p.selectionText.length > 30 ? '…' : '') + '”', click: () => send('ask-selection', p.selectionText) });
     items.push({ label: 'Copy', role: 'copy' }, { type: 'separator' });
   }
+  if (p.isEditable && p.misspelledWord) {
+    const wc = t.view.webContents;
+    for (const w of (p.dictionarySuggestions || []).slice(0, 5)) items.push({ label: w, click: () => wc.replaceMisspelling(w) });
+    if (!(p.dictionarySuggestions || []).length) items.push({ label: 'No spelling suggestions', enabled: false });
+    items.push({ label: 'Add to dictionary', click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
+  }
   if (p.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' });
   if (p.linkURL) {
-    items.push({ label: 'Open link in new tab', click: () => createTab(p.linkURL, false) });
+    items.push({ label: 'Open link in new tab', click: () => createTab(p.linkURL, false, false, { private: t.private }) });
+    if (!t.private) items.push({ label: 'Open link in private tab', click: () => createTab(p.linkURL, false, false, { private: true }) });
     items.push({ label: 'Copy link', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
   }
   items.push({ label: 'Back', enabled: t.view.webContents.navigationHistory.canGoBack(), click: () => t.view.webContents.navigationHistory.goBack() });
@@ -417,6 +668,9 @@ function pageContextMenu(t, p) {
   const st = settings.get();
   if (p.mediaType === 'video') items.push({ label: 'Pop out video', click: () => popOutVideo() });
   items.push({ label: isTranslated(t.url) ? 'Show original' : 'Translate this page', click: () => translatePage(t) });
+  items.push({ label: t.reader ? 'Exit reader mode' : 'Reader mode', click: () => toggleReader(t) });
+  items.push({ label: bookmarks.has(t.url) ? 'Remove bookmark' : 'Bookmark this page', click: () => toggleBookmark(t) });
+  items.push({ label: 'Print…', click: () => t.view.webContents.print({}, () => {}) });
   items.push({ label: 'Take a screenshot', click: () => send('screenshot-start') });
   if (st.featAI !== false) items.push({ label: 'Summarize this page', click: () => send('summarize') });
   if (st.featInspect !== false) items.push({ type: 'separator' }, { label: 'Inspect', click: () => t.view.webContents.inspectElement(p.x, p.y) });
@@ -493,7 +747,7 @@ function noteModelSwitch() {
 
 // ---------- AI tab organiser ----------
 async function organizeTabs() {
-  const list = [...tabs.values()].filter((t) => /^https?:/.test(t.url)).map((t) => ({ id: t.id, title: t.title || t.url, url: t.url }));
+  const list = [...tabs.values()].filter((t) => !t.private && /^https?:/.test(t.url)).map((t) => ({ id: t.id, title: t.title || t.url, url: t.url }));
   if (list.length < 3) return send('toast', 'Open a few more tabs first, then I can sort them.');
   send('toast', 'Sorting your tabs…');
   const st = settings.get();
@@ -531,13 +785,20 @@ function tabMenu(id) {
   const items = [];
   if (web && id !== activeId && active()?.url !== NEWTAB) items.push({ label: 'Open next to this tab (split view)', click: () => openSplit(id) });
   if (splitShown() && (id === split.left || id === split.right)) items.push({ label: 'Close split view', click: () => doCommand('split-close') });
-  if (web) items.push({ label: 'Duplicate', click: () => createTab(t.url) });
+  if (web) items.push({ label: 'Duplicate', click: () => createTab(t.url, true, false, { private: t.private }) });
+  if (t.view) items.push({ label: t.view.webContents.isAudioMuted() ? 'Unmute tab' : 'Mute tab', click: () => { t.view.webContents.setAudioMuted(!t.view.webContents.isAudioMuted()); pushTabs(); } });
+  if (web) items.push({ label: bookmarks.has(t.url) ? 'Remove bookmark' : 'Bookmark', click: () => toggleBookmark(t) });
   if (web) items.push({ label: 'Move to new window', click: () => { const b = win.getBounds(); popOutTab(id, { x: b.x + 80, y: b.y + 80 }); } });
   if (t.view && id !== activeId) items.push({ label: 'Put to sleep', click: () => { if (sleepTab(t)) pushTabs(); } });
   if (t.group) items.push({ label: `Remove from “${t.group.name}”`, click: () => { t.group = null; pushTabs(); } });
   items.push({ type: 'separator' }, { label: 'Sort tabs with AI', click: () => organizeTabs() });
   if ([...tabs.values()].some((x) => x.group)) items.push({ label: 'Ungroup all tabs', click: () => doCommand('ungroup-tabs') });
-  items.push({ type: 'separator' }, { label: 'Close tab', click: () => closeTab(id) });
+  items.push({ type: 'separator' });
+  if (closedTabs.length) items.push({ label: 'Reopen closed tab', click: () => reopenClosedTab() });
+  if (tabs.size > 1) items.push({ label: 'Close other tabs', click: () => { for (const x of [...tabs.keys()]) if (x !== id) closeTab(x); } });
+  const ids = [...tabs.keys()];
+  if (ids.indexOf(id) < ids.length - 1) items.push({ label: 'Close tabs to the right', click: () => { for (const x of ids.slice(ids.indexOf(id) + 1)) closeTab(x); } });
+  items.push({ label: 'Close tab', click: () => closeTab(id) });
   Menu.buildFromTemplate(items).popup({ window: win });
 }
 
@@ -637,10 +898,10 @@ async function seeBrowser() {
   const front = overlayOpen ? null : activeWC();
   const other = sp ? tabs.get(split.left === activeId ? split.right : split.left) : null;
   return context.gather({
-    front: active()?.url === NEWTAB ? null : front,
-    split: other?.view?.webContents || null,
+    front: active()?.url === NEWTAB || active()?.private ? null : front,
+    split: other?.private ? null : other?.view?.webContents || null,
     pictures: !overlayOpen,
-    others: [...tabs.values()].filter((t) => t.id !== activeId && t !== other && /^https?:/.test(t.url))
+    others: [...tabs.values()].filter((t) => t.id !== activeId && t !== other && !t.private && /^https?:/.test(t.url))
       .map((t) => ({ title: t.title || t.url, url: t.url, asleep: !t.view, wc: t.view?.webContents })),
     panels: [...panels].map(([id, p]) => ({ name: PANEL_NAMES[id] || id, wc: p.view.webContents })),
     downloads: downloads.list(),
@@ -652,7 +913,7 @@ async function onPageLoaded(t) {
   const wc = t.view?.webContents;
   if (!wc || t.url === NEWTAB) return;
   offerTranslate(t, wc);
-  history.add(wc.getURL(), wc.getTitle());
+  if (!t.private) history.add(wc.getURL(), wc.getTitle());
   admin.stats.site(wc.getURL());
   if (!settings.get().memoriesEnabled || context.sensitive(wc.getURL())) return;
   const page = await wc.executeJavaScript(context.READ(30000)).catch(() => null);
@@ -801,6 +1062,27 @@ function registerIpc() {
   ipcMain.on('tab:close', (_e, id) => closeTab(id));
   ipcMain.on('tab:activate', (_e, id) => activate(id));
   ipcMain.on('tab:move', (_e, id, beforeId) => moveTab(id, beforeId));
+  ipcMain.on('cmd', (_e, c) => doCommand(String(c)));
+  ipcMain.on('tab:new-private', (_e, url) => createTab(url || NEWTAB, true, false, { private: true }));
+  ipcMain.on('tab:mute', (_e, id) => { const t = tabs.get(id); if (t?.view) { t.view.webContents.setAudioMuted(!t.view.webContents.isAudioMuted()); pushTabs(); } });
+  ipcMain.on('zoom:reset', () => stepZoom(active(), 0));
+  // find in page
+  ipcMain.on('find:go', (_e, text, forward, next) => { const wc = activeWC(); if (wc && text) wc.findInPage(String(text), { forward: forward !== false, findNext: !!next }); });
+  ipcMain.on('find:stop', () => { activeWC()?.stopFindInPage('keepSelection'); });
+  // bookmarks and history (the Library)
+  ipcMain.handle('bookmarks:list', () => bookmarks.list());
+  ipcMain.handle('bookmarks:remove', (_e, url) => { const l = bookmarks.remove(url); pushTabs(); return l; });
+  ipcMain.handle('bookmarks:rename', (_e, url, title) => bookmarks.rename(url, String(title).slice(0, 300)));
+  ipcMain.handle('history:all', () => history.list());
+  ipcMain.handle('history:remove', (_e, url) => { history.remove(url); return history.list(); });
+  ipcMain.handle('history:clear-since', (_e, ms) => { if (ms > 0) history.clearSince(ms); else history.clear(); return history.list(); });
+  ipcMain.handle('tabs:search', (_e, q) => {
+    q = String(q || '').toLowerCase();
+    return [...tabs.values()].filter((t) => t.url !== NEWTAB && (!q || (t.title || '').toLowerCase().includes(q) || t.url.toLowerCase().includes(q))).slice(0, 8).map(tabInfo);
+  });
+  // memory
+  ipcMain.handle('mem:stats', () => memoryStats());
+  ipcMain.handle('mem:free', () => { let n = 0; for (const t of tabs.values()) { if (t.id === activeId || (splitShown() && (t.id === split.left || t.id === split.right)) || t.view?.webContents.isCurrentlyAudible()) continue; if (sleepTab(t)) n++; } pushTabs(); return n; });
   ipcMain.on('tab:popout', (_e, id, at) => popOutTab(id, at));
   ipcMain.on('tw:cmd', (e, cmd, arg) => {
     const t = twTab(e.sender);
@@ -991,6 +1273,46 @@ function registerIpc() {
   ipcMain.handle('shot:copy', (_e, dataUrl) => { clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)); return true; });
   ipcMain.handle('shot:save', (_e, dataUrl) => saveShot(dataUrl));
   ipcMain.handle('downloads:list', () => downloads.list());
+  ipcMain.handle('ext:list', () => extensions.list());
+  ipcMain.handle('ext:install', async (_e, input) => {
+    const item = await extensions.installFromStore(input, (p) => send('ext-progress', p));
+    send('extensions', extensions.list());
+    return item.name;
+  });
+  ipcMain.handle('ext:install-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pick the extension folder (the one with manifest.json)', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const item = await extensions.installFromFolder(r.filePaths[0]);
+    send('extensions', extensions.list());
+    return item.name;
+  });
+  ipcMain.handle('ext:set', async (_e, id, what, on) => {
+    if (what === 'enabled') await extensions.setEnabled(id, on);
+    else if (what === 'pinned') extensions.setPinned(id, on);
+    else if (what === 'remove') extensions.remove(id);
+    else if (what === 'options') { const u = extensions.optionsUrl(id); if (u) createTab(u); }
+    const l = extensions.list(); send('extensions', l); return l;
+  });
+  ipcMain.handle('ext:update-all', async () => { const r = await extensions.updateAll(); send('extensions', extensions.list()); return r; });
+  ipcMain.on('ext:popup', (_e, id, rect) => openExtPopup(id, rect));
+  ipcMain.on('ext:menu', (_e, rect) => {
+    const l = extensions.list().filter((x) => x.enabled);
+    const items = l.map((x) => ({
+      label: x.name,
+      icon: x.icon ? (() => { try { return nativeImage.createFromPath(require('url').fileURLToPath(x.icon)).resize({ width: 16, height: 16 }); } catch { return undefined; } })() : undefined,
+      submenu: [
+        ...(x.popup ? [{ label: 'Open', click: () => openExtPopup(x.id, rect) }] : []),
+        { label: x.pinned ? 'Unpin from toolbar' : 'Pin to toolbar', click: () => { extensions.setPinned(x.id, !x.pinned); send('extensions', extensions.list()); } },
+        ...(x.options ? [{ label: 'Options', click: () => { const u = extensions.optionsUrl(x.id); if (u) createTab(u); } }] : []),
+        { type: 'separator' },
+        { label: 'Turn off', click: async () => { await extensions.setEnabled(x.id, false); send('extensions', extensions.list()); } },
+      ],
+    }));
+    if (items.length) items.push({ type: 'separator' });
+    items.push({ label: 'Get extensions (Chrome Web Store)…', click: () => createTab('https://chromewebstore.google.com/category/extensions') });
+    items.push({ label: 'Manage extensions…', click: () => send('open-settings', 'sec-ext') });
+    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(rect?.left ?? 0), y: Math.round(rect?.bottom ?? 40) });
+  });
   ipcMain.on('downloads:popup', (_e, rect, auto) => openDlPopup(rect, auto));
   ipcMain.on('downloads:popup-close', () => closeDlPopup());
   ipcMain.on('downloads:popup-size', (_e, h) => placeDlPopup(Number(h) || 0));
@@ -1055,7 +1377,14 @@ function createWindow() {
     admin.stats.count('appOpens');
     setTimeout(pingOnline, 8000);
     setInterval(pingOnline, 6 * 60 * 60 * 1000);
-    const look = () => settings.get().autoUpdate === false ? null : updater.check().then((r) => { if (r.available) send('update-available', r); }).catch((e) => admin.errors.add('update', e.message));
+    // updates download by themselves in the background; the button then just restarts into the new version
+    const look = () => settings.get().autoUpdate === false ? null : updater.check().then(async (r) => {
+      if (!r.available) return;
+      send('update-available', r);
+      if (!app.isPackaged) return;
+      await updater.prepare((p) => send('update-progress', { background: true, p }));
+      send('update-ready', r);
+    }).catch((e) => admin.errors.add('update', e.message));
     const failed = updater.lastResult();
     if (failed) { admin.errors.add('update', 'Last update did not install: ' + failed); send('update-failed', failed); }
     setTimeout(look, 5000);
@@ -1072,6 +1401,38 @@ function createWindow() {
 }
 
 let downloadsReady = false;
+
+// ---------- extension pop-ups (the little window an extension opens from its toolbar button) ----------
+let extPopup = null;
+function openExtPopup(id, rect) {
+  if (extPopup && !extPopup.isDestroyed()) { const same = extPopup.__id === id; extPopup.close(); extPopup = null; if (same) return; }
+  const url = extensions.popupUrl(id);
+  if (!url || !win) return;
+  const c = win.getContentBounds();
+  const p = new BrowserWindow({
+    parent: win, show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
+    width: 360, height: 200, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1f1f1f' : '#ffffff', roundedCorners: true,
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  p.__id = id;
+  extPopup = p;
+  const place = (w, h) => {
+    if (p.isDestroyed()) return;
+    w = Math.max(80, Math.min(800, Math.ceil(w))); h = Math.max(40, Math.min(600, Math.ceil(h)));
+    const x = Math.round(c.x + Math.min(c.width - 8, (rect?.right ?? c.width - 60) + 8) - w);
+    p.setBounds({ x: Math.max(c.x + 4, x), y: Math.round(c.y + (rect?.bottom ?? 48) + 4), width: w, height: h });
+  };
+  place(360, 200);
+  p.webContents.setWindowOpenHandler(({ url: u }) => { createTab(u); return { action: 'deny' }; });
+  // size the window to the pop-up's page, like Chrome does
+  const fit = () => p.webContents.executeJavaScript('[Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0), Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)]', true)
+    .then(([w, h]) => place(w, h)).catch(() => {});
+  p.webContents.on('did-finish-load', () => { fit(); setTimeout(fit, 250); setTimeout(fit, 900); if (!p.isDestroyed()) { p.show(); p.focus(); } });
+  p.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape') { e.preventDefault(); p.close(); } });
+  p.on('blur', () => { if (!p.isDestroyed() && !p.webContents.isDevToolsOpened()) p.close(); });
+  p.on('closed', () => { if (extPopup === p) extPopup = null; });
+  p.loadURL(url).catch(() => {});
+}
 
 // ---------- download pop-up (like Chrome's): a small window under the toolbar's download button ----------
 let dlPopup = null, dlHide = null, dlAnchor = null, dlBlurAt = 0;
@@ -1174,14 +1535,16 @@ app.whenReady().then(() => {
     winbrowser.register(process.execPath).catch(() => {});
   }
   registerIpc();
+  buildAppMenu();
   applyTheme();
-  createWindow();
+  // extensions first, so they also work in the tabs that come back from last time
+  extensions.init().then((errs) => errs.forEach((e) => admin.errors.add('extension', e))).catch((e) => admin.errors.add('extension', e.message)).finally(() => createWindow());
   app.on('activate', () => { if (!win) createWindow(); });
 });
-app.on('before-quit', () => admin.stats.flush());
+app.on('before-quit', () => { admin.stats.flush(); updater.installOnQuit(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // Developer self-test (only runs when ATLAS_TEST is set).
 if (process.env.ATLAS_TEST) {
-  app.whenReady().then(() => setTimeout(() => require(process.env.ATLAS_TEST)({ win, tabs, createTab, navigate, activeWC, readPage, handleChat, handleAgent, ipcMain }), 1500));
+  app.whenReady().then(() => setTimeout(() => require(process.env.ATLAS_TEST)({ win, tabs, createTab, navigate, activeWC, readPage, handleChat, handleAgent, ipcMain, doCommand, popOutTab, openExtPopup, extensions, toggleReader, get extPopup() { return extPopup; } }), 1500));
 }
